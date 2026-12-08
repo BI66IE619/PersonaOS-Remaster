@@ -356,16 +356,27 @@ export type SessionProgress = { done: number; total: number; complete: boolean }
  * stay honest: delete a set and the workout un-completes itself, because there
  * is no separate "I did it" bit to fall out of step with the log.
  *
- * Movements with no set target are free-form extras and are left out of the
- * count entirely rather than being treated as either met or missed.
+ * A day's workout is the movements actually logged that day, not the whole
+ * programme: one day can be bench and curls, the next those plus tricep
+ * extensions, and a movement skipped that day is not a miss. Only once something
+ * is logged does the day get judged this way; before that the programme is the
+ * plan, so the prompt still knows what a full session looks like. A movement with
+ * no set target is a free extra and counts as soon as it is logged.
  */
 export function sessionProgress(state: StrengthState, date: string): SessionProgress {
-  const targeted = state.exercises.filter((e) => e.targetSets > 0);
-  if (!targeted.length) return { done: 0, total: 0, complete: false };
-
   const byExercise = state.days[date] ?? {};
-  const done = targeted.filter((e) => (byExercise[e.id]?.length ?? 0) >= e.targetSets).length;
-  return { done, total: targeted.length, complete: done === targeted.length };
+  const engaged = Object.keys(byExercise).filter((id) => (byExercise[id]?.length ?? 0) > 0);
+
+  if (engaged.length) {
+    const done = engaged.filter((id) => {
+      const target = state.exercises.find((e) => e.id === id)?.targetSets ?? 0;
+      return target === 0 || (byExercise[id]?.length ?? 0) >= target;
+    }).length;
+    return { done, total: engaged.length, complete: done === engaged.length };
+  }
+
+  const planned = state.exercises.filter((e) => e.targetSets > 0);
+  return { done: 0, total: planned.length, complete: false };
 }
 
 export function sessionComplete(state: StrengthState, date: string) {

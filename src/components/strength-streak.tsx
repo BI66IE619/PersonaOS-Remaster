@@ -16,10 +16,11 @@ const WINDOW = 14;
 /**
  * Lifting streak: consecutive days the workout was actually finished.
  *
- * A day counts only when every movement with a target was worked to it, which is
- * the same rule the Workout habit on Home uses. One is derived from the other
- * rather than counted separately, so the streak and the habit can never disagree
- * about whether a session happened.
+ * A day counts when the movements logged that day were each worked to their target,
+ * which is the same rule the Workout habit on Home uses. A movement not done that
+ * day does not count against the session, so different days can be different
+ * movements. One is derived from the other rather than counted separately, so the
+ * streak and the habit can never disagree about whether a session happened.
  *
  * The panel is a flex column because it is given `flex-1` by Body, where it is
  * the last panel in the right-hand stack. That column is usually shorter than

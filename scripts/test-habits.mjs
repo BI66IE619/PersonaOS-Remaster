@@ -274,8 +274,13 @@ check("workout starts incomplete", (await workout.innerText()).includes("0 of 3 
 await logSets({ [BENCH]: mkSets(4, 12), [CURLS]: mkSets(4, 16) });
 await page.reload({ waitUntil: "load" });
 await page.waitForTimeout(1500);
-check("two movements is not a finished workout", (await workout.innerText()).includes("2 of 3 movements"),
-  (await workout.innerText()).replace(/\s+/g, " "));
+/* A day is the movements actually done: bench and curls alone is a finished
+   workout, and the tricep extension skipped that day is not a miss. */
+check(
+  "two movements is a finished workout",
+  !(await workout.innerText()).includes("movements"),
+  (await workout.innerText()).replace(/\s+/g, " "),
+);
 
 /* One short of the target on the third movement must not complete it. */
 await logSets({ [BENCH]: mkSets(4, 12), [CURLS]: mkSets(4, 16), [EXT]: mkSets(3, 22) });
