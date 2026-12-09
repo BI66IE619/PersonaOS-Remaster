@@ -7,6 +7,7 @@ import { DayHeader } from "@/components/day-header";
 import { DriverChip } from "@/components/driver-chip";
 import { RadialStat } from "@/components/radial-stat";
 import { AgendaPanel } from "@/components/home/agenda-panel";
+import { WeatherPanel } from "@/components/home/weather-panel";
 import { HabitsTodayPanel } from "@/components/home/habits-today-panel";
 import { LoggedTodayPanel } from "@/components/home/logged-today-panel";
 import { MoneyTodayPanel, type TodayMoney } from "@/components/home/money-today-panel";
@@ -86,6 +87,8 @@ export function HomeScreen({
             ariaLabel={`Readiness ${view.readiness.score} of 100, ${BAND_WORD[view.readiness.band]}`}
           />
         </section>
+
+        <WeatherPanel />
 
         <AgendaPanel today={view.date} />
         <HabitsTodayPanel today={view.date} />
