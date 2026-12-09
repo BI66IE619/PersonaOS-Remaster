@@ -2,10 +2,11 @@
  * Weather, for the Home card.
  *
  * Open-Meteo is the source: free, no key, no signup, and it returns the hourly
- * apparent temperature that makes "cold at 8am, hot by 3pm" sayable. The dressing
- * advice is the model's (see /api/weather/advice), but everything here — the
- * forecast shape, the location, the fallback sentence — is local and typed so the
- * card still works when the model is unavailable.
+ * apparent temperature that makes "cold at 8am, hot by 3pm" sayable. Everything is
+ * requested in Fahrenheit and miles per hour, which is what the card shows. The
+ * dressing advice is the model's (see /api/weather/advice), but the forecast shape,
+ * the location and the fallback sentence are local, so the card still works when
+ * the model is unavailable.
  */
 
 export type WeatherLocation = { name: string; lat: number; lon: number };
@@ -15,8 +16,8 @@ export type PeriodKey = "morning" | "midday" | "afternoon" | "evening";
 export type WeatherPeriod = {
   key: PeriodKey;
   label: string;
-  /** Apparent temperature, °C. */
-  tempC: number;
+  /** Apparent temperature, °F. */
+  temp: number;
   rainPct: number;
   code: number;
 };
@@ -25,11 +26,13 @@ export type WeatherSummary = {
   location: string;
   date: string;
   condition: string;
-  currentC: number;
-  highC: number;
-  lowC: number;
+  /** Apparent temperature, °F. */
+  current: number;
+  high: number;
+  low: number;
   rainPct: number;
-  windKph: number;
+  /** Wind, mph. */
+  wind: number;
   uv: number;
   periods: WeatherPeriod[];
 };
@@ -90,6 +93,8 @@ export async function fetchWeather(loc: WeatherLocation): Promise<WeatherSummary
     hourly: "apparent_temperature,precipitation_probability,weather_code",
     daily:
       "temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,uv_index_max",
+    temperature_unit: "fahrenheit",
+    wind_speed_unit: "mph",
     timezone: "auto",
     forecast_days: "1",
   });
@@ -112,23 +117,23 @@ export async function fetchWeather(loc: WeatherLocation): Promise<WeatherSummary
   const periods: WeatherPeriod[] = PERIODS.map((p) => ({
     key: p.key,
     label: p.label,
-    tempC: Math.round(at(p.hour, hourly.apparent_temperature)),
+    temp: Math.round(at(p.hour, hourly.apparent_temperature)),
     rainPct: Math.round(at(p.hour, hourly.precipitation_probability)),
     code: at(p.hour, hourly.weather_code),
   }));
 
-  const currentC = Math.round(num(data.current?.apparent_temperature ?? data.current?.temperature_2m));
+  const current = Math.round(num(data.current?.apparent_temperature ?? data.current?.temperature_2m));
   const code = num(data.current?.weather_code ?? daily.weather_code?.[0]);
 
   return {
     location: loc.name,
     date,
     condition: describeCode(code),
-    currentC,
-    highC: Math.round(num(daily.temperature_2m_max?.[0], currentC)),
-    lowC: Math.round(num(daily.temperature_2m_min?.[0], currentC)),
+    current,
+    high: Math.round(num(daily.temperature_2m_max?.[0], current)),
+    low: Math.round(num(daily.temperature_2m_min?.[0], current)),
     rainPct: Math.round(num(daily.precipitation_probability_max?.[0])),
-    windKph: Math.round(num(data.current?.wind_speed_10m)),
+    wind: Math.round(num(data.current?.wind_speed_10m)),
     uv: Math.round(num(daily.uv_index_max?.[0])),
     periods,
   };
@@ -192,7 +197,7 @@ export function saveLocation(loc: WeatherLocation): void {
 
 /** A cheap key so advice is fetched once a day per place, not on every render. */
 function adviceKey(s: WeatherSummary): string {
-  return `${s.date}|${s.location}|${s.highC}|${s.lowC}|${Math.round(s.periods[0]?.tempC ?? 0)}`;
+  return `${s.date}|${s.location}|${s.high}|${s.low}|${Math.round(s.periods[0]?.temp ?? 0)}`;
 }
 
 export function loadAdvice(s: WeatherSummary): string | null {
@@ -218,23 +223,24 @@ export function saveAdvice(s: WeatherSummary, advice: string): void {
  * The dressing sentence without the model, so the card is never blank.
  *
  * Reads the same numbers the model would: the morning-to-afternoon swing first,
- * then rain, then sun.
+ * then rain, then sun. Thresholds are in Fahrenheit — a 14° swing, a warm 78°, a
+ * cold 45° morning.
  */
 export function fallbackAdvice(s: WeatherSummary): string {
-  const period = (k: PeriodKey) => s.periods.find((p) => p.key === k)?.tempC;
-  const morning = period("morning") ?? s.lowC;
-  const afternoon = period("afternoon") ?? s.highC;
+  const period = (k: PeriodKey) => s.periods.find((p) => p.key === k)?.temp;
+  const morning = period("morning") ?? s.low;
+  const afternoon = period("afternoon") ?? s.high;
   const swing = afternoon - morning;
 
   let lead: string;
-  if (swing >= 8) {
-    lead = `It starts around ${morning}° and climbs to ${afternoon}° — dress in layers you can shed`;
-  } else if (afternoon >= 26) {
-    lead = `${afternoon}° and warm — light, breathable clothes`;
-  } else if (morning <= 6) {
-    lead = `${morning}° in the morning — a warm jacket over a jumper`;
+  if (swing >= 14) {
+    lead = `It starts around ${morning}°F and climbs to ${afternoon}°F — dress in layers you can shed`;
+  } else if (afternoon >= 78) {
+    lead = `${afternoon}°F and warm — light, breathable clothes`;
+  } else if (morning <= 45) {
+    lead = `${morning}°F in the morning — a warm jacket over a jumper`;
   } else {
-    lead = `Around ${afternoon}° — a light layer should do`;
+    lead = `Around ${afternoon}°F — a light layer should do`;
   }
 
   const tail: string[] = [];

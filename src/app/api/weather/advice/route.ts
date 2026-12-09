@@ -20,18 +20,18 @@ const Body = z.object({
   location: z.string().max(120).default(""),
   date: z.string().max(20).default(""),
   condition: z.string().max(60).default(""),
-  currentC: z.number().finite(),
-  highC: z.number().finite(),
-  lowC: z.number().finite(),
+  current: z.number().finite(),
+  high: z.number().finite(),
+  low: z.number().finite(),
   rainPct: z.number().min(0).max(100),
-  windKph: z.number().min(0).max(500),
+  wind: z.number().min(0).max(500),
   uv: z.number().min(0).max(20),
   periods: z
     .array(
       z.object({
         key: z.string().max(20),
         label: z.string().max(20),
-        tempC: z.number().finite(),
+        temp: z.number().finite(),
         rainPct: z.number().min(0).max(100),
         code: z.number().int(),
       }),
@@ -48,18 +48,19 @@ const INSTRUCTIONS = `You tell someone how to dress for the day from a forecast.
 - Lead with layers. If the morning and afternoon differ a lot, say what to wear early and what to carry or take off later, e.g. "a hoodie for the 8am walk, t-shirt by the afternoon". If it is uniformly cold or warm, say so plainly and once.
 - Call out rain with something waterproof, and high UV with sunscreen, when the numbers say so.
 - Be concrete and specific to these temperatures and this condition. Do not greet, do not list, do not use emoji, do not repeat every number.
-- Write for a teenager heading to school. Two or three sentences, no more.`;
+- Write for a teenager heading to school. Two or three sentences, no more.
+- Temperatures are in Fahrenheit. Write °F, and do not convert to anything else.`;
 
 function forecastText(s: WeatherSummary): string {
   const lines = [
     `Place: ${s.location}`,
     `Date: ${s.date}`,
     `Condition now: ${s.condition}`,
-    `Now: ${s.currentC}°C apparent, wind ${s.windKph} km/h`,
-    `Today: high ${s.highC}°C, low ${s.lowC}°C, chance of rain ${s.rainPct}%, UV ${s.uv}`,
+    `Now: ${s.current}°F apparent, wind ${s.wind} mph`,
+    `Today: high ${s.high}°F, low ${s.low}°F, chance of rain ${s.rainPct}%, UV ${s.uv}`,
   ];
   for (const p of s.periods) {
-    lines.push(`${p.label}: ${p.tempC}°C apparent, ${p.rainPct}% rain`);
+    lines.push(`${p.label}: ${p.temp}°F apparent, ${p.rainPct}% rain`);
   }
   return lines.join("\n");
 }

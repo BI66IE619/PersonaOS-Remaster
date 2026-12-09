@@ -226,8 +226,8 @@ export function WeatherPanel() {
     );
   }
 
-  const morning = summary.periods[0]?.tempC ?? summary.lowC;
-  const afternoon = summary.periods[2]?.tempC ?? summary.highC;
+  const morning = summary.periods[0]?.temp ?? summary.low;
+  const afternoon = summary.periods[2]?.temp ?? summary.high;
 
   return (
     <section className="panel p-5 lg:col-span-12" aria-labelledby="weather-heading">
@@ -243,7 +243,7 @@ export function WeatherPanel() {
               className="shrink-0 text-ink-2"
             />
             <span className="num text-[30px] leading-none font-semibold tracking-tight">
-              {summary.currentC}°
+              {summary.current}°
             </span>
             <span className="truncate text-sm text-ink-3">{summary.condition}</span>
           </div>
@@ -252,7 +252,7 @@ export function WeatherPanel() {
             <span className="truncate">{summary.location}</span>
             <span className="text-ink-3/70">·</span>
             <span>
-              H {summary.highC}° L {summary.lowC}°
+              H {summary.high}° L {summary.low}°
             </span>
           </div>
         </div>
@@ -274,7 +274,7 @@ export function WeatherPanel() {
             <div key={p.key} className="tile px-1.5 py-2 text-center">
               <div className="text-[9px] tracking-wider text-ink-3 uppercase">{p.label}</div>
               <WeatherGlyph code={p.code} size={16} className="mx-auto mt-1.5 text-ink-2" />
-              <div className="num mt-1 text-sm font-medium">{p.tempC}°</div>
+              <div className="num mt-1 text-sm font-medium">{p.temp}°</div>
               <div className="num text-[9px] text-ink-3">{p.rainPct >= 20 ? `${p.rainPct}%` : "—"}</div>
             </div>
           );
@@ -286,7 +286,7 @@ export function WeatherPanel() {
           <Droplets size={12} strokeWidth={2} aria-hidden /> {summary.rainPct}%
         </span>
         <span className="flex items-center gap-1">
-          <Wind size={12} strokeWidth={2} aria-hidden /> {summary.windKph} km/h
+          <Wind size={12} strokeWidth={2} aria-hidden /> {summary.wind} mph
         </span>
         {summary.uv > 0 ? <span>UV {summary.uv}</span> : null}
         {Math.abs(afternoon - morning) >= 8 ? (
