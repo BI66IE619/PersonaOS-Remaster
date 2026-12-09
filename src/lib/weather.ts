@@ -26,8 +26,10 @@ export type WeatherSummary = {
   location: string;
   date: string;
   condition: string;
-  /** Apparent temperature, °F. */
+  /** Actual air temperature, °F — what a weather site shows. */
   current: number;
+  /** Feels-like, °F — shown as a note when it differs from the actual. */
+  feels: number;
   high: number;
   low: number;
   rainPct: number;
@@ -67,6 +69,7 @@ type OpenMeteo = {
   current?: Record<string, number>;
   hourly?: {
     time?: string[];
+    temperature_2m?: number[];
     apparent_temperature?: number[];
     precipitation_probability?: number[];
     weather_code?: number[];
@@ -90,7 +93,7 @@ export async function fetchWeather(loc: WeatherLocation): Promise<WeatherSummary
     latitude: String(loc.lat),
     longitude: String(loc.lon),
     current: "temperature_2m,apparent_temperature,weather_code,wind_speed_10m",
-    hourly: "apparent_temperature,precipitation_probability,weather_code",
+    hourly: "temperature_2m,apparent_temperature,precipitation_probability,weather_code",
     daily:
       "temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,uv_index_max",
     temperature_unit: "fahrenheit",
@@ -117,12 +120,13 @@ export async function fetchWeather(loc: WeatherLocation): Promise<WeatherSummary
   const periods: WeatherPeriod[] = PERIODS.map((p) => ({
     key: p.key,
     label: p.label,
-    temp: Math.round(at(p.hour, hourly.apparent_temperature)),
+    temp: Math.round(at(p.hour, hourly.temperature_2m)),
     rainPct: Math.round(at(p.hour, hourly.precipitation_probability)),
     code: at(p.hour, hourly.weather_code),
   }));
 
-  const current = Math.round(num(data.current?.apparent_temperature ?? data.current?.temperature_2m));
+  const current = Math.round(num(data.current?.temperature_2m));
+  const feels = Math.round(num(data.current?.apparent_temperature, current));
   const code = num(data.current?.weather_code ?? daily.weather_code?.[0]);
 
   return {
@@ -130,6 +134,7 @@ export async function fetchWeather(loc: WeatherLocation): Promise<WeatherSummary
     date,
     condition: describeCode(code),
     current,
+    feels,
     high: Math.round(num(daily.temperature_2m_max?.[0], current)),
     low: Math.round(num(daily.temperature_2m_min?.[0], current)),
     rainPct: Math.round(num(daily.precipitation_probability_max?.[0])),

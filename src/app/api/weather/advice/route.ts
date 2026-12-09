@@ -21,6 +21,7 @@ const Body = z.object({
   date: z.string().max(20).default(""),
   condition: z.string().max(60).default(""),
   current: z.number().finite(),
+  feels: z.number().finite(),
   high: z.number().finite(),
   low: z.number().finite(),
   rainPct: z.number().min(0).max(100),
@@ -56,7 +57,7 @@ function forecastText(s: WeatherSummary): string {
     `Place: ${s.location}`,
     `Date: ${s.date}`,
     `Condition now: ${s.condition}`,
-    `Now: ${s.current}°F apparent, wind ${s.wind} mph`,
+    `Now: ${s.current}°F, wind ${s.wind} mph, feels like ${s.feels}°F`,
     `Today: high ${s.high}°F, low ${s.low}°F, chance of rain ${s.rainPct}%, UV ${s.uv}`,
   ];
   for (const p of s.periods) {

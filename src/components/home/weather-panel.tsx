@@ -255,6 +255,9 @@ export function WeatherPanel() {
               H {summary.high}° L {summary.low}°
             </span>
           </div>
+          {Math.abs(summary.feels - summary.current) >= 3 ? (
+            <div className="num mt-1 text-[11px] text-ink-3">Feels like {summary.feels}°</div>
+          ) : null}
         </div>
         <button
           type="button"
