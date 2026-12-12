@@ -193,7 +193,7 @@ function partialView(
   tz: string,
 ): TodayView {
   const today = dayKeyInTz(now, tz);
-  const body = buildBody(weightLog, today);
+  const body = composeBody(rows, weightLog, today);
   const syncedAt = latestStamp(rows, sessions) ?? now;
 
   const byDay = new Map<string, HealthRow[]>();
@@ -202,9 +202,11 @@ function partialView(
     if (list) list.push(row);
     else byDay.set(row.day, [row]);
   }
-  const latestDate = [...byDay.keys()].sort().at(-1) ?? today;
-  const merged = mergeDay(byDay.get(latestDate) ?? []);
-  const daySessions = sessions.filter((s) => s.day === latestDate);
+  /* Today, not the newest day that happens to have rows, for the same reason the
+     readiness path pins its panels to today: a stale day shown as today is worse
+     than zeros. */
+  const merged = mergeDay(byDay.get(today) ?? []);
+  const daySessions = sessions.filter((s) => s.day === today);
 
   const activeKcal = Math.round(
     merged.activeKcal ?? daySessions.reduce((sum, s) => sum + (s.energyKcal ?? 0), 0),
@@ -297,7 +299,7 @@ export class SyncProvider implements DataProvider {
     /* No real readings yet: show nothing rather than an invented day. */
     if (rows.length === 0) return emptyTodayView(now, tz);
 
-    const body = buildBody(weightLog, today);
+    const body = composeBody(rows, weightLog, today);
 
     /* Group first, merge second. Merging as the rows streamed past would run the
        per-field source contest across the whole window instead of within a day. */
@@ -326,6 +328,33 @@ export class SyncProvider implements DataProvider {
     const readiness = computeReadiness(signals);
     const latest = history[history.length - 1];
 
+    /* What today actually is, independent of the newest night that could be scored.
+       Without this, the "Today" and "Last night" panels showed the last day the watch
+       managed a full night — which reads as today and is wrong when the watch was off
+       or today's steps have no night beside them yet. Readiness still comes from
+       `history`; only the panels are pinned to today. */
+    const todayMerged = mergeDay(byDay.get(today) ?? []);
+    const todaySessions = dedupeSessions(sessions.filter((s) => s.day === today));
+    const todayWorkouts: Workout[] = todaySessions.map((s) => ({
+      id: s.sourceRecordId,
+      activity: s.activity,
+      startUtc: s.startedAtUtc.toISOString(),
+      durationMin: s.durationMin,
+      calories: s.energyKcal,
+      avgHr: s.avgHr,
+      maxHr: s.maxHr,
+      distanceM: s.distanceM,
+    }));
+    const todayActiveKcal = Math.round(
+      todayMerged.activeKcal ?? todaySessions.reduce((sum, s) => sum + (s.energyKcal ?? 0), 0),
+    );
+    const todayLoad = Math.round(
+      todaySessions.reduce((sum, s) => sum + s.durationMin * intensityFromHr(s.avgHr), 0),
+    );
+    const todayBmr = Math.round(body.weightKg * KCAL_PER_KG_BMR);
+    /* The night that ended today, only if the watch recorded one. */
+    const tonight = toDayRecord(today, todayMerged, sessions, body);
+
     /* Same day-of-year rotation the mock uses, so the phrasing varies without
        reading as canned. */
     const variant = Math.floor(now.getTime() / 86_400_000) % 3;
@@ -349,22 +378,31 @@ export class SyncProvider implements DataProvider {
         variant,
       }),
       drivers: toDrivers(signals, 3),
-      lastNight: {
-        totalMin: latest.sleep.totalMin,
-        stages: toStages(latest.sleep),
-        efficiency: asleepRatio(latest.sleep),
-        bedtime: latest.sleep.bedtimeUtc,
-        wakeTime: latest.sleep.wakeTimeUtc,
-      },
+      lastNight: tonight
+        ? {
+            totalMin: tonight.sleep.totalMin,
+            stages: toStages(tonight.sleep),
+            efficiency: asleepRatio(tonight.sleep),
+            bedtime: tonight.sleep.bedtimeUtc,
+            wakeTime: tonight.sleep.wakeTimeUtc,
+          }
+        : {
+            totalMin: 0,
+            stages: [],
+            efficiency: 0,
+            bedtime: now.toISOString(),
+            wakeTime: now.toISOString(),
+          },
       today: {
-        workouts: latest.workouts,
-        steps: latest.steps,
+        workouts: todayWorkouts,
+        steps: todayMerged.steps ?? 0,
         stepGoal: STEP_GOAL,
-        activeMin: latest.activeMin,
-        loadScore: latest.loadScore,
+        activeMin:
+          todayMerged.activeMin ?? todaySessions.reduce((sum, s) => sum + (s.activeMin ?? 0), 0),
+        loadScore: todayLoad,
         calories: {
-          total: latest.calories.total,
-          active: latest.calories.active,
+          total: todayBmr + todayActiveKcal,
+          active: todayActiveKcal,
         },
       },
       body,
@@ -521,4 +559,73 @@ function buildBody(
       2,
     ),
   };
+}
+
+/** The newest scale reading in the window, or null when none has landed. */
+function scaleBody(rows: HealthRow[]): {
+  weightKg?: number;
+  bodyFatPct?: number;
+  bodyWaterKg?: number;
+  bmrKcal?: number;
+  leanMassKg?: number;
+  bmi?: number;
+} | null {
+  const withBody = rows.filter(
+    (r) =>
+      r.weightKg != null ||
+      r.bodyFatPct != null ||
+      r.bodyWaterKg != null ||
+      r.bmrKcal != null ||
+      r.leanMassKg != null,
+  );
+  const latestDay = withBody.map((r) => r.day).sort().at(-1);
+  if (!latestDay) return null;
+  const dayRows = withBody.filter((r) => r.day === latestDay);
+  const pick = (
+    key: "weightKg" | "bodyFatPct" | "bodyWaterKg" | "bmrKcal" | "leanMassKg" | "heightM",
+  ) => {
+    for (const r of dayRows) {
+      const v = r[key];
+      if (v != null) return v;
+    }
+    return undefined;
+  };
+  const weightKg = pick("weightKg");
+  const heightM = pick("heightM");
+  return {
+    weightKg,
+    bodyFatPct: pick("bodyFatPct"),
+    bodyWaterKg: pick("bodyWaterKg"),
+    bmrKcal: pick("bmrKcal"),
+    leanMassKg: pick("leanMassKg"),
+    bmi:
+      weightKg != null && heightM != null && heightM > 0
+        ? weightKg / (heightM * heightM)
+        : undefined,
+  };
+}
+
+/**
+ * The manual weight log, overlaid with whatever a scale measured.
+ *
+ * The manual weight stays first because the Body panel prefers the number the user
+ * typed; the scale fills the weight only when there is none, and supplies the body
+ * composition (fat, water, BMR, lean mass, BMI) that nothing else records.
+ */
+function composeBody(
+  rows: HealthRow[],
+  log: Awaited<ReturnType<typeof getWeightLog>>,
+  today: string,
+): TodayView["body"] {
+  const base = buildBody(log, today);
+  const s = scaleBody(rows);
+  if (!s) return base;
+  const body: TodayView["body"] = { ...base };
+  if (!base.weightKg && s.weightKg != null) body.weightKg = round(s.weightKg, 2);
+  if (s.bodyFatPct != null) body.bodyFatPct = round(s.bodyFatPct, 1);
+  if (s.bmi != null) body.bmi = round(s.bmi, 1);
+  if (s.bodyWaterKg != null) body.bodyWaterKg = round(s.bodyWaterKg, 2);
+  if (s.bmrKcal != null) body.bmrKcal = Math.round(s.bmrKcal);
+  if (s.leanMassKg != null) body.leanMassKg = round(s.leanMassKg, 2);
+  return body;
 }

@@ -33,17 +33,25 @@ export function TodayPage({ view }: { view: TodayView }) {
           <div className="mb-4 flex shrink-0 items-center justify-between gap-3">
             <span className="label-xs">Last night</span>
             <span className="num text-[11px] text-ink-3">
-              {formatClock(lastNight.bedtime, timezone)} {"→"}{" "}
-              {formatClock(lastNight.wakeTime, timezone)}
+              {lastNight.totalMin > 0
+                ? `${formatClock(lastNight.bedtime, timezone)} → ${formatClock(lastNight.wakeTime, timezone)}`
+                : "not recorded"}
             </span>
           </div>
           <div className="flex min-h-0 flex-1 flex-col">
-            <SleepStageBar
-              stages={lastNight.stages}
-              totalMin={lastNight.totalMin}
-              efficiency={lastNight.efficiency}
-              fill
-            />
+            {lastNight.totalMin > 0 ? (
+              <SleepStageBar
+                stages={lastNight.stages}
+                totalMin={lastNight.totalMin}
+                efficiency={lastNight.efficiency}
+                fill
+              />
+            ) : (
+              <p className="text-xs leading-relaxed text-ink-3">
+                No sleep recorded last night. Wear the watch overnight, or log it by hand on
+                the sleep panel further down.
+              </p>
+            )}
           </div>
         </section>
 

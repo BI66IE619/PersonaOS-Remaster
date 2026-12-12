@@ -11,6 +11,12 @@ import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
+import androidx.health.connect.client.records.WeightRecord
+import androidx.health.connect.client.records.BodyFatRecord
+import androidx.health.connect.client.records.LeanBodyMassRecord
+import androidx.health.connect.client.records.BasalMetabolicRateRecord
+import androidx.health.connect.client.records.BodyWaterMassRecord
+import androidx.health.connect.client.records.HeightRecord
 import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
@@ -91,6 +97,67 @@ object HealthReaders {
             debug.put("sleep: ${e.message}")
         }
 
+        /* Body composition from a scale. Renpho (and others) publish these records to
+           Health Connect; the latest value of each type per day is kept, because a
+           re-read should replace the day's reading rather than stack. Every read is
+           guarded so a type the source does not publish costs nothing. */
+        fun round2(v: Double) = Math.round(v * 100.0) / 100.0
+        val bodyStart = startDate.atStartOfDay(zone).toInstant()
+        val bodyEnd = endDate.plusDays(1).atStartOfDay(zone).toInstant()
+        val weightByDay = HashMap<LocalDate, Pair<Instant, Double>>()
+        val fatByDay = HashMap<LocalDate, Pair<Instant, Double>>()
+        val leanByDay = HashMap<LocalDate, Pair<Instant, Double>>()
+        val bmrByDay = HashMap<LocalDate, Pair<Instant, Double>>()
+        val waterByDay = HashMap<LocalDate, Pair<Instant, Double>>()
+        val heightByDay = HashMap<LocalDate, Pair<Instant, Double>>()
+        fun keep(map: HashMap<LocalDate, Pair<Instant, Double>>, time: Instant, value: Double) {
+            val dayKey = time.atZone(zone).toLocalDate()
+            val cur = map[dayKey]
+            if (cur == null || time > cur.first) map[dayKey] = Pair(time, value)
+        }
+        try {
+            for (r in client.readRecords(
+                ReadRecordsRequest(recordType = WeightRecord::class, timeRangeFilter = TimeRangeFilter.between(bodyStart, bodyEnd)),
+            ).records) keep(weightByDay, r.time, r.weight.inKilograms)
+        } catch (e: Exception) {
+            debug.put("weight: ${e.message}")
+        }
+        try {
+            for (r in client.readRecords(
+                ReadRecordsRequest(recordType = BodyFatRecord::class, timeRangeFilter = TimeRangeFilter.between(bodyStart, bodyEnd)),
+            ).records) keep(fatByDay, r.time, r.percentage.value)
+        } catch (e: Exception) {
+            debug.put("bodyFat: ${e.message}")
+        }
+        try {
+            for (r in client.readRecords(
+                ReadRecordsRequest(recordType = LeanBodyMassRecord::class, timeRangeFilter = TimeRangeFilter.between(bodyStart, bodyEnd)),
+            ).records) keep(leanByDay, r.time, r.mass.inKilograms)
+        } catch (e: Exception) {
+            debug.put("leanMass: ${e.message}")
+        }
+        try {
+            for (r in client.readRecords(
+                ReadRecordsRequest(recordType = BasalMetabolicRateRecord::class, timeRangeFilter = TimeRangeFilter.between(bodyStart, bodyEnd)),
+            ).records) keep(bmrByDay, r.time, r.basalMetabolicRate.inKilocaloriesPerDay)
+        } catch (e: Exception) {
+            debug.put("bmr: ${e.message}")
+        }
+        try {
+            for (r in client.readRecords(
+                ReadRecordsRequest(recordType = BodyWaterMassRecord::class, timeRangeFilter = TimeRangeFilter.between(bodyStart, bodyEnd)),
+            ).records) keep(waterByDay, r.time, r.mass.inKilograms)
+        } catch (e: Exception) {
+            debug.put("bodyWater: ${e.message}")
+        }
+        try {
+            for (r in client.readRecords(
+                ReadRecordsRequest(recordType = HeightRecord::class, timeRangeFilter = TimeRangeFilter.between(bodyStart, bodyEnd)),
+            ).records) keep(heightByDay, r.time, r.height.inMeters)
+        } catch (e: Exception) {
+            debug.put("height: ${e.message}")
+        }
+
         var day = startDate
         while (!day.isAfter(endDate)) {
             val dayStart = day.atStartOfDay(zone).toInstant()
@@ -121,6 +188,13 @@ object HealthReaders {
             } catch (e: Exception) {
                 debug.put("$day restingHr: ${e.message}")
             }
+
+            weightByDay[day]?.let { row.put("weightKg", round2(it.second)) }
+            fatByDay[day]?.let { row.put("bodyFatPct", round2(it.second)) }
+            leanByDay[day]?.let { row.put("leanMassKg", round2(it.second)) }
+            bmrByDay[day]?.let { row.put("bmrKcal", round2(it.second)) }
+            waterByDay[day]?.let { row.put("bodyWaterKg", round2(it.second)) }
+            heightByDay[day]?.let { row.put("heightM", round2(it.second)) }
 
             sleepByDay[day]?.let { sleep ->
                 if (sleep.totalSec > 0) {

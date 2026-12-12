@@ -58,6 +58,15 @@ export function BodyPanel({
 
   const source = useOwn ? "your weigh-ins" : "estimated";
 
+  /* Body water as a percentage of the same day's weight, which is how scales report
+     it; absent unless a scale has published both. */
+  const waterPct =
+    body.bodyWaterKg != null && body.weightKg > 0
+      ? (body.bodyWaterKg / body.weightKg) * 100
+      : null;
+  const hasComposition =
+    body.bmi != null || waterPct != null || body.bmrKcal != null || body.leanMassKg != null;
+
   return (
     <section className={`panel p-5 ${className}`}>
       <div className="mb-4 flex items-center justify-between gap-3">
@@ -95,6 +104,27 @@ export function BodyPanel({
           />
         </div>
       </div>
+
+      {hasComposition ? (
+        <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          {body.bmi != null ? <Stat label="BMI" value={body.bmi.toFixed(1)} /> : null}
+          {waterPct != null ? <Stat label="Body water" value={`${waterPct.toFixed(1)}%`} /> : null}
+          {body.bmrKcal != null ? <Stat label="BMR" value={`${body.bmrKcal} kcal`} /> : null}
+          {body.leanMassKg != null ? (
+            <Stat label="Fat-free mass" value={`${kgToLb(body.leanMassKg).toFixed(1)} lb`} />
+          ) : null}
+        </div>
+      ) : null}
     </section>
+  );
+}
+
+/** One scale-derived stat. */
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="tile px-3 py-2.5">
+      <div className="label-xs">{label}</div>
+      <div className="num mt-1 text-sm font-medium">{value}</div>
+    </div>
   );
 }

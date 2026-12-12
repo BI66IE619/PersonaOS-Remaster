@@ -128,6 +128,13 @@ const DailyRow = z.object({
   sleepStartUtc: z.string().min(1).nullish(),
   sleepEndUtc: z.string().min(1).nullish(),
   activeKcal: z.number().min(0).max(30_000).nullish(),
+  /* Body composition from a scale, folded onto the day by the reader. */
+  weightKg: z.number().min(0).max(1000).nullish(),
+  bodyFatPct: z.number().min(0).max(100).nullish(),
+  bodyWaterKg: z.number().min(0).max(1000).nullish(),
+  bmrKcal: z.number().min(0).max(20_000).nullish(),
+  leanMassKg: z.number().min(0).max(1000).nullish(),
+  heightM: z.number().min(0).max(3).nullish(),
   updatedAt: Stamp,
 });
 
@@ -203,6 +210,12 @@ export async function POST(request: Request): Promise<Response> {
         sleepStartUtc: r.sleepStartUtc ? new Date(r.sleepStartUtc) : null,
         sleepEndUtc: r.sleepEndUtc ? new Date(r.sleepEndUtc) : null,
         activeKcal: r.activeKcal,
+        weightKg: r.weightKg,
+        bodyFatPct: r.bodyFatPct,
+        bodyWaterKg: r.bodyWaterKg,
+        bmrKcal: r.bmrKcal,
+        leanMassKg: r.leanMassKg,
+        heightM: r.heightM,
         updatedAt: r.updatedAt,
       })),
     );

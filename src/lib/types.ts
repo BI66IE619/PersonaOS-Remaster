@@ -90,6 +90,12 @@ export type TodayView = {
     bodyFatPct: number;
     points: { date: string; value: number }[];
     mean: number;
+    /** Scale-derived, when a smart scale publishes body composition to Health
+     *  Connect. Absent when no scale has reported. */
+    bmi?: number;
+    bodyWaterKg?: number;
+    bmrKcal?: number;
+    leanMassKg?: number;
   };
   sparks: Spark[];
   /** Nights of sleep length, oldest first. The sleep sparkline only has the

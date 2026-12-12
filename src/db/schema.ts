@@ -417,6 +417,15 @@ export const healthDaily = pgTable(
     sleepEndUtc: timestamp("sleep_end_utc", { withTimezone: true }),
     /** Measured activity energy. BMR is added on top of this at read time. */
     activeKcal: real("active_kcal"),
+    /** Body composition, when a scale writes it to Health Connect. All nullable:
+     *  a scale may report only weight, and a phone without one reports none of it. */
+    weightKg: real("weight_kg"),
+    bodyFatPct: real("body_fat_pct"),
+    bodyWaterKg: real("body_water_kg"),
+    bmrKcal: real("bmr_kcal"),
+    leanMassKg: real("lean_mass_kg"),
+    /** Metres. Needed to derive BMI from the scale's weight. */
+    heightM: real("height_m"),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
