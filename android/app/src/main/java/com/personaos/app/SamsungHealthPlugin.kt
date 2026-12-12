@@ -34,6 +34,7 @@ class SamsungHealthPlugin : Plugin() {
         Permission.of(DataTypes.ACTIVITY_SUMMARY, AccessType.READ),
         Permission.of(DataTypes.HEART_RATE, AccessType.READ),
         Permission.of(DataTypes.EXERCISE, AccessType.READ),
+        Permission.of(DataTypes.BODY_COMPOSITION, AccessType.READ),
     )
 
     private fun store(): HealthDataStore = HealthDataService.getStore(context)

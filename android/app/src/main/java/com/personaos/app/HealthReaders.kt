@@ -340,6 +340,43 @@ object HealthReaders {
             debug.put("sleep: ${e.message}")
         }
 
+        /* Body composition from Samsung Health — where a Renpho scale most often lands.
+           One row per day, keeping the latest measurement. Heights arrive in cm. */
+        try {
+            val startInstant = startDate.atStartOfDay(zone).toInstant()
+            val endInstant = endDate.plusDays(1).atStartOfDay(zone).toInstant()
+            val request = DataTypes.BODY_COMPOSITION.readDataRequestBuilder
+                .setInstantTimeFilter(InstantTimeFilter.of(startInstant, endInstant, true, true))
+                .build()
+            val points: List<HealthDataPoint> = store.readData(request).dataList ?: emptyList()
+            val latest = HashMap<LocalDate, HealthDataPoint>()
+            for (dp in points) {
+                val key = dp.startTime.atZone(zone).toLocalDate()
+                val cur = latest[key]
+                if (cur == null || dp.startTime > cur.startTime) latest[key] = dp
+            }
+            for ((key, dp) in latest) {
+                val row = rowFor(key)
+                val weight = dp.getValueOrDefault(DataType.BodyCompositionType.WEIGHT, 0f)
+                if (weight > 0f) row.put("weightKg", Math.round(weight * 100.0) / 100.0)
+                val heightCm = dp.getValueOrDefault(DataType.BodyCompositionType.HEIGHT, 0f)
+                if (heightCm > 0f) {
+                    val m = if (heightCm > 3f) heightCm / 100.0 else heightCm.toDouble()
+                    row.put("heightM", Math.round(m * 100.0) / 100.0)
+                }
+                val fat = dp.getValueOrDefault(DataType.BodyCompositionType.BODY_FAT, 0f)
+                if (fat > 0f) row.put("bodyFatPct", Math.round(fat * 10.0) / 10.0)
+                val lean = dp.getValueOrDefault(DataType.BodyCompositionType.FAT_FREE_MASS, 0f)
+                if (lean > 0f) row.put("leanMassKg", Math.round(lean * 100.0) / 100.0)
+                val bmr = dp.getValueOrDefault(DataType.BodyCompositionType.BASAL_METABOLIC_RATE, 0)
+                if (bmr > 0) row.put("bmrKcal", bmr)
+                val water = dp.getValueOrDefault(DataType.BodyCompositionType.TOTAL_BODY_WATER, 0f)
+                if (water > 0f) row.put("bodyWaterKg", Math.round(water * 100.0) / 100.0)
+            }
+        } catch (e: Exception) {
+            debug.put("bodyComposition: ${e.message}")
+        }
+
         val sessions = JSArray()
         try {
             val startInstant = startDate.atStartOfDay(zone).toInstant()
