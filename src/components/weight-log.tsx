@@ -2,47 +2,50 @@
 
 import { useState, useSyncExternalStore } from "react";
 import { Sparkline } from "@/components/sparkline";
-import { addDays, daysBetween, shortDayLabel, weekStart } from "@/lib/dates";
 import {
   EMPTY_LOGS,
-  estimateWeight,
   getServerSnapshot,
   getSnapshot,
   logWeight,
   logsOf,
   removeWeight,
   subscribe,
-  weightDue,
 } from "@/lib/weight-log";
 
-const WEEKS_SHOWN = 8;
+/* How many recent readings the editable list carries. The trend line covers the
+   whole 30-day window; this list is for correcting the last couple of weeks. */
+const READINGS_SHOWN = 12;
 
 function shortDate(date: string) {
   return new Intl.DateTimeFormat("en-US", {
+    weekday: "short",
     month: "short",
     day: "numeric",
     timeZone: "UTC",
   }).format(new Date(`${date}T12:00:00Z`));
 }
 
+/**
+ * The daily weight record.
+ *
+ * A scale that syncs fills most of these automatically (see ScaleWeightBridge), so
+ * this panel is mainly the manual fallback and a way to correct a reading. It used
+ * to be a week list on a Monday cadence, which no longer fits: the user weighs
+ * every day, and the number they care about is today's against the trend.
+ */
 export function WeightLog({ date }: { date: string }) {
   const state = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   const logs = logsOf(state) ?? EMPTY_LOGS;
   const estimatedMap = state?.estimated ?? {};
   const [input, setInput] = useState("");
-  /* A quiet way to correct a past reading — a skipped week's estimate, or a typo.
-     There is no visible control: the weight itself is the button. */
+  /* A quiet way to correct a past reading — a typo, or a day logged after the
+     fact. There is no visible control: the weight itself is the button. */
   const [editingDate, setEditingDate] = useState<string | null>(null);
   const [editValue, setEditValue] = useState("");
 
   const dates = Object.keys(logs).sort();
   const latest = dates[dates.length - 1] ?? null;
-  const { due, daysSince, next } = weightDue(logs, date);
   const loggedToday = date in logs;
-  /* The Monday this week is owed, and what the line suggests it would have been —
-     only worth offering a skip when there is something to estimate from. */
-  const monday = weekStart(date);
-  const estimate = due ? estimateWeight(logs, monday) : null;
 
   const save = () => {
     const lb = Number(input);
@@ -56,11 +59,6 @@ export function WeightLog({ date }: { date: string }) {
     setEditValue(String(logs[d]));
   };
 
-  const startAdd = (monday: string) => {
-    setEditingDate(monday);
-    setEditValue("");
-  };
-
   const commitEditLog = () => {
     if (!editingDate) return;
     const lb = Number(editValue);
@@ -72,23 +70,8 @@ export function WeightLog({ date }: { date: string }) {
   const mean = points.length
     ? points.reduce((sum, p) => sum + p.value, 0) / points.length
     : 0;
-  /* One row per week, anchored on its Monday, including weeks with no reading so a
-     missed one can be filled in. A reading does not have to land on the Monday, so
-     each row also carries the actual day it was logged. */
-  const weekRows = Array.from({ length: WEEKS_SHOWN }, (_, i) => {
-    const weekMonday = addDays(monday, -7 * i);
-    const sunday = addDays(weekMonday, 6);
-    const inWeek = Object.keys(logs)
-      .filter((d) => d >= weekMonday && d <= sunday && d <= date)
-      .sort();
-    const logDay = inWeek.length ? inWeek[inWeek.length - 1] : null;
-    return {
-      monday: weekMonday,
-      logDay,
-      lb: logDay ? logs[logDay] : null,
-      estimated: logDay ? !!estimatedMap[logDay] : false,
-    };
-  });
+  /* Newest first, so today sits at the top of the list to correct if it is off. */
+  const recent = [...dates].reverse().slice(0, READINGS_SHOWN);
 
   return (
     /* Not h-full: the streak box sits under this one in the same column, and a
@@ -98,17 +81,17 @@ export function WeightLog({ date }: { date: string }) {
         <span className="label-xs">Weight log</span>
         <span
           className="num text-[10px]"
-          style={{ color: due ? "var(--color-ink-2)" : "var(--color-ink-3)" }}
+          style={{ color: loggedToday ? "var(--color-ink-2)" : "var(--color-ink-3)" }}
         >
-          {daysSince === null
-            ? "no weigh-ins yet"
-            : due
-              ? "due now"
-              : `next ${shortDate(next)} · ${daysBetween(date, next)}d`}
+          {loggedToday
+            ? "logged today"
+            : latest
+              ? "not logged today"
+              : "no weigh-ins yet"}
         </span>
       </div>
 
-      <p className="mt-2 text-xs text-ink-3">Once a week is enough to see the trend.</p>
+      <p className="mt-2 text-xs text-ink-3">Daily readings — the trend is what matters.</p>
 
       <div className="mt-4 flex gap-2">
         <input
@@ -148,20 +131,6 @@ export function WeightLog({ date }: { date: string }) {
         </button>
       ) : null}
 
-      {/* For the Monday that slipped past. It logs an estimate for that week, so the
-          prompt clears and the trend stays continuous; the number is shown before it
-          is written, because it is an estimate and not a weigh-in. */}
-      {due && estimate !== null ? (
-        <button
-          type="button"
-          onClick={() => logWeight(monday, estimate, true)}
-          className="mt-2 self-start text-left text-[11px] text-ink-3 transition-colors hover:text-ink-2"
-        >
-          Skip this week · log an estimate of{" "}
-          <span className="num text-ink-2">{estimate} lb</span>
-        </button>
-      ) : null}
-
       {points.length >= 2 ? (
         <div className="mt-4">
           <Sparkline
@@ -169,98 +138,83 @@ export function WeightLog({ date }: { date: string }) {
             mean={mean}
             color="var(--color-accent-dim)"
             height={34}
-            ariaLabel={`Logged weight, ${points.length} weigh-ins, latest ${logs[latest]} pounds`}
+            ariaLabel={`Logged weight, ${points.length} readings, latest ${logs[latest]} pounds`}
           />
         </div>
       ) : null}
 
-      {/* A week list rather than a reading list: every Monday for the last eight
-          weeks, including ones with no reading, so a missed week can be added and a
-          week logged on another day is shown with that day. Estimated readings are
-          marked, because the skip button fills one and it should not pass for a
-          measurement. */}
-      <ul className="mt-4 space-y-1.5" aria-label="Weeks">
-        {weekRows.map((w) => {
-          const logDay = w.logDay;
-          const key = logDay ?? w.monday;
-          const editing = editingDate === key;
-          return (
-            <li
-              key={w.monday}
-              className="flex items-center justify-between gap-3 rounded-md px-1 py-0.5"
-            >
-              <span className="num text-[11px] text-ink-3">{shortDayLabel(w.monday)}</span>
+      <ul className="mt-4 space-y-1.5" aria-label="Recent readings">
+        {recent.length ? (
+          recent.map((d) => {
+            const editing = editingDate === d;
+            return (
+              <li
+                key={d}
+                className="flex items-center justify-between gap-3 rounded-md px-1 py-0.5"
+              >
+                <span className="num text-[11px] text-ink-3">
+                  {shortDate(d)}
+                  {d === date ? " · today" : ""}
+                </span>
 
-              {editing ? (
-                <span className="flex items-center gap-1">
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    min={0}
-                    step={0.1}
-                    value={editValue}
-                    onChange={(e) => setEditValue(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        commitEditLog();
-                      } else if (e.key === "Escape") {
-                        e.preventDefault();
-                        setEditingDate(null);
-                      }
-                    }}
-                    aria-label={`Weigh-in for week of ${shortDayLabel(w.monday)}`}
-                    autoFocus
-                    className="num w-16 rounded border border-hairline bg-white/[0.07] px-1.5 py-0.5 text-[11px] text-ink focus:border-[var(--color-accent)] focus:outline-none"
-                  />
+                {editing ? (
+                  <span className="flex items-center gap-1">
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      step={0.1}
+                      value={editValue}
+                      onChange={(e) => setEditValue(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          commitEditLog();
+                        } else if (e.key === "Escape") {
+                          e.preventDefault();
+                          setEditingDate(null);
+                        }
+                      }}
+                      aria-label={`Weight for ${shortDate(d)}`}
+                      autoFocus
+                      className="num w-16 rounded border border-hairline bg-white/[0.07] px-1.5 py-0.5 text-[11px] text-ink focus:border-[var(--color-accent)] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={commitEditLog}
+                      className="text-[10px] text-ink-2 transition-colors hover:text-ink"
+                    >
+                      Save
+                    </button>
+                  </span>
+                ) : (
                   <button
                     type="button"
-                    onClick={commitEditLog}
-                    className="text-[10px] text-ink-2 transition-colors hover:text-ink"
+                    onClick={() => startEditLog(d)}
+                    title="Edit"
+                    aria-label={`Edit weight for ${shortDate(d)}`}
+                    className="num rounded px-1 text-[11px] text-ink-2 transition-colors hover:bg-white/[0.06] hover:text-ink"
                   >
-                    Save
+                    {estimatedMap[d] ? "~" : ""}
+                    {logs[d]} lb
+                    {estimatedMap[d] ? <span className="text-ink-3"> · est</span> : null}
                   </button>
-                </span>
-              ) : logDay ? (
-                <button
-                  type="button"
-                  onClick={() => startEditLog(logDay)}
-                  title="Edit"
-                  aria-label={`Edit weigh-in for week of ${shortDayLabel(w.monday)}`}
-                  className="num rounded px-1 text-[11px] text-ink-2 transition-colors hover:bg-white/[0.06] hover:text-ink"
-                >
-                  {w.estimated ? "~" : ""}
-                  {w.lb} lb
-                  {logDay !== w.monday ? (
-                    <span className="text-ink-3"> · logged {shortDayLabel(logDay)}</span>
-                  ) : null}
-                  {w.estimated ? <span className="text-ink-3"> · est</span> : null}
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => startAdd(w.monday)}
-                  className="text-[11px] text-ink-3 transition-colors hover:text-ink-2"
-                >
-                  Not logged · add
-                </button>
-              )}
+                )}
 
-              {logDay ? (
                 <button
                   type="button"
-                  onClick={() => removeWeight(logDay)}
-                  aria-label={`Remove weigh-in for week of ${shortDayLabel(w.monday)}`}
+                  onClick={() => removeWeight(d)}
+                  aria-label={`Remove weight for ${shortDate(d)}`}
                   className="shrink-0 rounded px-1 text-[11px] text-ink-3 transition-colors hover:text-[var(--color-low)]"
                 >
                   ✕
                 </button>
-              ) : (
-                <span className="w-3 shrink-0" aria-hidden />
-              )}
-            </li>
-          );
-        })}
+              </li>
+            );
+          })
+        ) : (
+          <li className="text-[11px] text-ink-3">No readings yet.</li>
+        )}
       </ul>
     </div>
   );

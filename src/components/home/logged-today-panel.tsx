@@ -4,7 +4,8 @@ import Link from "next/link";
 import type { Route } from "next";
 import { useSyncExternalStore } from "react";
 import { byDate as checkInByDate, getServerSnapshot as ciServer, getSnapshot as ciSnapshot, subscribe as ciSub } from "@/lib/checkins";
-import { getServerSnapshot as weightServer, getSnapshot as weightSnapshot, logsOf, subscribe as weightSub, weightDue } from "@/lib/weight-log";
+import { getServerSnapshot as weightServer, getSnapshot as weightSnapshot, logsOf, subscribe as weightSub } from "@/lib/weight-log";
+import { daysBetween } from "@/lib/dates";
 import { SportSessionRow } from "@/components/home/sport-session-row";
 import type { TodayView } from "@/lib/types";
 
@@ -80,16 +81,19 @@ export function LoggedTodayPanel({ today, workouts }: { today: string; workouts?
      invent sleep and heart rate, but not to say they rated their own mood. */
   const ciDone = Boolean(ci);
 
-  /* The weigh-in is a prompt, not a record: it only earns a place here while it
-     is outstanding, so it appears the day it comes due and leaves the moment it
-     is done. Sharing the cadence with the log keeps the two in step. */
-  const weighIn = weightDue(weights, today);
+  /* Daily cadence: the prompt is outstanding until today itself is logged, not
+     until the week holds one reading. The bound scale fills this in on its own
+     when it syncs, so it only lingers when nothing has been weighed today. */
+  const weightDays = Object.keys(weights).filter((d) => d <= today).sort();
+  const lastWeigh = weightDays[weightDays.length - 1] ?? null;
+  const weighedToday = lastWeigh === today;
+  const weighDaysSince = lastWeigh ? daysBetween(lastWeigh, today) : null;
   const weighInDetail =
-    weighIn.daysSince === null
+    weighDaysSince === null
       ? "No weigh-in yet"
-      : weighIn.daysSince === 1
-        ? "Last one 1 day ago"
-        : `Last one ${weighIn.daysSince} days ago`;
+      : weighDaysSince === 1
+        ? "Last one yesterday"
+        : `Last one ${weighDaysSince} days ago`;
 
   return (
     <section className="panel flex flex-col p-5 lg:col-span-7">
@@ -112,16 +116,16 @@ export function LoggedTodayPanel({ today, workouts }: { today: string; workouts?
           mark={ciDone ? undefined : "Not logged yet"}
         />
         <SportSessionRow today={today} workouts={workouts} />
-        {weighIn.due ? (
+        {weighedToday ? null : (
           <State
             href="/body"
             label="Weigh in"
             done={false}
             detail={weighInDetail}
             cta="Body"
-            mark="Weigh-in overdue"
+            mark="Weigh-in not logged today"
           />
-        ) : null}
+        )}
       </div>
     </section>
   );
