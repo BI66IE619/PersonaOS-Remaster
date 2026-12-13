@@ -9,6 +9,7 @@ import { StrengthProgress } from "@/components/strength-progress";
 import { StrengthStreak } from "@/components/strength-streak";
 import { WeightLog } from "@/components/weight-log";
 import { TrainingInsights } from "@/components/training-insights";
+import { ScaleWeightBridge } from "@/components/scale-weight-bridge";
 import type { TodayView } from "@/lib/types";
 
 export function BodyScreen({ view, userId }: { view: TodayView; userId: string }) {
@@ -17,6 +18,7 @@ export function BodyScreen({ view, userId }: { view: TodayView; userId: string }
        nav still marks Vitality current and navigation happens via the back
        button below. */
     <PageShell>
+        <ScaleWeightBridge points={view.body.scalePoints} />
         <div className="py-4">
           <Link
             href="/vitals"

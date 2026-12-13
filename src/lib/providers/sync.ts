@@ -606,11 +606,32 @@ function scaleBody(rows: HealthRow[]): {
 }
 
 /**
+ * Every day a scale published a weight, as kg. This is what the manual weight
+ * log is backfilled from: the user should not have to type a number the scale
+ * already sent. One value per day — the two sources that can both carry weight
+ * (Samsung Health and Health Connect) agree, and the first in the stable row
+ * order wins, matching how `scaleBody` picks within a day.
+ */
+function scaleWeights(rows: HealthRow[], today: string): { date: string; kg: number }[] {
+  const from = addDays(today, -BODY_WINDOW_DAYS);
+  const byDay = new Map<string, number>();
+  for (const r of rows) {
+    if (r.weightKg == null || r.day > today || r.day <= from) continue;
+    if (!byDay.has(r.day)) byDay.set(r.day, round(r.weightKg, 2));
+  }
+  return [...byDay.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([date, kg]) => ({ date, kg }));
+}
+
+/**
  * The manual weight log, overlaid with whatever a scale measured.
  *
  * The manual weight stays first because the Body panel prefers the number the user
  * typed; the scale fills the weight only when there is none, and supplies the body
  * composition (fat, water, BMR, lean mass, BMI) that nothing else records.
+ * `scalePoints` carries the per-day weights out to the client so the manual log
+ * can be backfilled for days the scale already logged.
  */
 function composeBody(
   rows: HealthRow[],
@@ -619,7 +640,8 @@ function composeBody(
 ): TodayView["body"] {
   const base = buildBody(log, today);
   const s = scaleBody(rows);
-  if (!s) return base;
+  const scalePoints = scaleWeights(rows, today);
+  if (!s) return scalePoints.length ? { ...base, scalePoints } : base;
   const body: TodayView["body"] = { ...base };
   if (!base.weightKg && s.weightKg != null) body.weightKg = round(s.weightKg, 2);
   if (s.bodyFatPct != null) body.bodyFatPct = round(s.bodyFatPct, 1);
@@ -632,5 +654,6 @@ function composeBody(
   if (body.leanMassKg == null && body.weightKg > 0 && body.bodyFatPct > 0) {
     body.leanMassKg = round(body.weightKg * (1 - body.bodyFatPct / 100), 2);
   }
+  if (scalePoints.length) body.scalePoints = scalePoints;
   return body;
 }

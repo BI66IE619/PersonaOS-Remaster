@@ -96,6 +96,10 @@ export type TodayView = {
     bodyWaterKg?: number;
     bmrKcal?: number;
     leanMassKg?: number;
+    /** Per-day weights a smart scale published (kg), within the same window as
+     *  `points`. The client uses these to fill the manual weight log for days
+     *  the user did not type by hand, so stepping on the scale skips the prompt. */
+    scalePoints?: { date: string; kg: number }[];
   };
   sparks: Spark[];
   /** Nights of sleep length, oldest first. The sleep sparkline only has the

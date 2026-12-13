@@ -242,6 +242,27 @@ const LB_PER_KG = 2.2046226;
 const kgToLb = (kg: number) => kg * LB_PER_KG;
 const lbToKg = (lb: number) => lb / LB_PER_KG;
 
+/**
+ * Copy scale-published weights into the manual log for the days it does not
+ * already hold, so stepping on a connected scale skips the manual weigh-in.
+ *
+ * A reading the user typed always wins, and a day they deleted is left alone so
+ * a pull that has not settled cannot resurrect it. An estimate is replaced,
+ * because a measured weight beats a filled-in one. Days are distinct, so reading
+ * the snapshot once up front is safe even though each write mutates the store.
+ */
+export function fillFromScale(points: { date: string; kg: number }[]) {
+  if (!points.length) return;
+  const state = store.getSnapshot();
+  const deleted = new Set(state.pendingDeletes);
+  for (const p of points) {
+    if (deleted.has(p.date)) continue;
+    const logged = state.logs[p.date] !== undefined;
+    if (logged && state.estimated[p.date] !== true) continue;
+    logWeight(p.date, kgToLb(p.kg));
+  }
+}
+
 /** A reading as it arrives from the server, converted to pounds. */
 function reviveRemote(
   raw: unknown,

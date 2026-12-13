@@ -12,6 +12,7 @@ import { HabitsTodayPanel } from "@/components/home/habits-today-panel";
 import { LoggedTodayPanel } from "@/components/home/logged-today-panel";
 import { MoneyTodayPanel, type TodayMoney } from "@/components/home/money-today-panel";
 import { VitalityTrendPanel } from "@/components/vitality-trend-panel";
+import { ScaleWeightBridge } from "@/components/scale-weight-bridge";
 import { seedStrength } from "@/lib/strength";
 import type { TodayView } from "@/lib/types";
 
@@ -54,6 +55,7 @@ export function HomeScreen({
 
   return (
     <PageShell>
+      <ScaleWeightBridge points={view.body.scalePoints} />
       <Welcome welcome={welcome} />
 
       <DayHeader date={view.date} timezone={view.timezone} freshness={view.freshness} />
