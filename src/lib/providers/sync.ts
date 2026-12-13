@@ -627,5 +627,10 @@ function composeBody(
   if (s.bodyWaterKg != null) body.bodyWaterKg = round(s.bodyWaterKg, 2);
   if (s.bmrKcal != null) body.bmrKcal = Math.round(s.bmrKcal);
   if (s.leanMassKg != null) body.leanMassKg = round(s.leanMassKg, 2);
+  /* Fat-free mass is arithmetic from weight and body fat when the scale does not
+     publish it on its own: everything that is not fat. */
+  if (body.leanMassKg == null && body.weightKg > 0 && body.bodyFatPct > 0) {
+    body.leanMassKg = round(body.weightKg * (1 - body.bodyFatPct / 100), 2);
+  }
   return body;
 }
