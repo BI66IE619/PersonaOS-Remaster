@@ -21,7 +21,8 @@ const WINDOW_DAYS = 30;
  * so it cannot come from the server-rendered `body` prop; it is read here, and
  * the seeded series is the fallback for the first run before any weigh-in.
  *
- * Body fat is still the seeded estimate, because nothing in the app logs it.
+ * Body fat comes from the scale via the sync pipeline; fat-free and fat mass are
+ * derived from it and the day's weight.
  */
 export function BodyPanel({
   body,
@@ -64,8 +65,18 @@ export function BodyPanel({
     body.bodyWaterKg != null && body.weightKg > 0
       ? (body.bodyWaterKg / body.weightKg) * 100
       : null;
-  const hasComposition =
-    body.bmi != null || waterPct != null || body.bmrKcal != null || body.leanMassKg != null;
+
+  /* Only what the scale actually gives us plus what is pure arithmetic from it.
+     Tiles are built as a list so the row always fills evenly no matter how many
+     are present (two is the common case: BMI and fat-free mass). */
+  const stats: { label: string; value: string }[] = [];
+  if (body.bmi != null) stats.push({ label: "BMI", value: body.bmi.toFixed(1) });
+  if (waterPct != null) stats.push({ label: "Body water", value: `${waterPct.toFixed(1)}%` });
+  if (body.bmrKcal != null) stats.push({ label: "BMR", value: `${body.bmrKcal} kcal` });
+  if (body.leanMassKg != null) {
+    stats.push({ label: "Fat-free mass", value: `${kgToLb(body.leanMassKg).toFixed(1)} lb` });
+    stats.push({ label: "Fat mass", value: `${kgToLb(body.weightKg - body.leanMassKg).toFixed(1)} lb` });
+  }
 
   return (
     <section className={`panel p-5 ${className}`}>
@@ -105,14 +116,11 @@ export function BodyPanel({
         </div>
       </div>
 
-      {hasComposition ? (
-        <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-          {body.bmi != null ? <Stat label="BMI" value={body.bmi.toFixed(1)} /> : null}
-          {waterPct != null ? <Stat label="Body water" value={`${waterPct.toFixed(1)}%`} /> : null}
-          {body.bmrKcal != null ? <Stat label="BMR" value={`${body.bmrKcal} kcal`} /> : null}
-          {body.leanMassKg != null ? (
-            <Stat label="Fat-free mass" value={`${kgToLb(body.leanMassKg).toFixed(1)} lb`} />
-          ) : null}
+      {stats.length ? (
+        <div className="mt-5 flex gap-2.5">
+          {stats.map((s) => (
+            <Stat key={s.label} label={s.label} value={s.value} />
+          ))}
         </div>
       ) : null}
     </section>
@@ -122,7 +130,7 @@ export function BodyPanel({
 /** One scale-derived stat. */
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="tile px-3 py-2.5">
+    <div className="tile min-w-0 flex-1 px-3 py-2.5">
       <div className="label-xs">{label}</div>
       <div className="num mt-1 text-sm font-medium">{value}</div>
     </div>
