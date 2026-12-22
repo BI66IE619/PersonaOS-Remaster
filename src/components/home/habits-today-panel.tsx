@@ -14,6 +14,7 @@ import { getServerSnapshot, getSnapshot, subscribe, toggleHabit } from "@/lib/ha
 import { EmptyState } from "@/components/empty-state";
 import { currentStreak } from "@/lib/streaks";
 import { isDue } from "@/lib/habit-schedule";
+import { success, tap } from "@/lib/haptics";
 import type { Habit } from "@/lib/types-habits";
 
 /** The same dot the tickable rows use, so a finished workout reads as finished. */
@@ -28,7 +29,7 @@ function Dot({ done }: { done: boolean }) {
       aria-hidden
     >
       {done ? (
-        <svg viewBox="0 0 12 12" className="h-2.5 w-2.5" aria-hidden>
+        <svg viewBox="0 0 12 12" className="pop-in h-2.5 w-2.5" aria-hidden>
           <path
             d="M2.5 6.4 4.8 8.7 9.5 3.6"
             fill="none"
@@ -57,7 +58,11 @@ function Row({ habit, today }: { habit: Habit; today: string }) {
         role="checkbox"
         aria-checked={done}
         aria-label={`Mark ${habit.name} done for today`}
-        onClick={() => toggleHabit(habit.id, today)}
+        onClick={() => {
+          if (!done) success();
+          else tap();
+          toggleHabit(habit.id, today);
+        }}
         className="shrink-0"
       >
         <Dot done={done} />
@@ -144,6 +149,8 @@ export function HabitsTodayPanel({ today }: { today: string }) {
   const done = due.filter((h) => h.days.includes(today));
   const total = due.length + (showWorkout ? 1 : 0);
   const left = open.length + (showWorkout && !progress.complete ? 1 : 0);
+  const doneCount = total - left;
+  const complete = total > 0 && left === 0;
   const hasAny = state.habits.length > 0;
 
   return (
@@ -151,11 +158,29 @@ export function HabitsTodayPanel({ today }: { today: string }) {
       <div className="flex shrink-0 items-center justify-between gap-3">
         <span className="label-xs">Habits today</span>
         {total > 0 ? (
-          <span className="num text-[10px] text-ink-3">
-            {total - left}/{total}
+          <span
+            className="num text-[10px]"
+            style={{ color: complete ? "var(--color-good)" : "var(--color-ink-3)" }}
+          >
+            {complete ? "all done" : `${doneCount}/${total}`}
           </span>
         ) : null}
       </div>
+
+      {total > 0 ? (
+        <div className="mt-2.5 h-1 w-full overflow-hidden rounded-full bg-white/[0.08]" aria-hidden>
+          <div
+            className="h-full w-full rounded-full"
+            style={{
+              background: complete ? "var(--color-good)" : "var(--color-accent)",
+              transform: `scaleX(${total ? doneCount / total : 0})`,
+              transformOrigin: "left",
+              transition:
+                "transform var(--dur-3) var(--ease-spring), background-color var(--dur-2) ease",
+            }}
+          />
+        </div>
+      ) : null}
 
       {total === 0 ? (
         hasAny ? (

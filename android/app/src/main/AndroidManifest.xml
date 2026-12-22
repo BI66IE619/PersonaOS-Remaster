@@ -66,6 +66,8 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Lets navigator.vibrate reach the motor for tap confirmation (see lib/haptics). -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- Health Connect reads. Each one must also be asked for at runtime through
          the Health Connect permission screen; declaring them here is what makes

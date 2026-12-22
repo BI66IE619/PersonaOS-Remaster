@@ -7,10 +7,8 @@ import {
   updateEvent,
 } from "@/lib/tasks";
 import {
-  CATEGORIES,
   categoryColor,
   categoryLabel,
-  type CalCategory,
 } from "@/lib/categories";
 import {
   addDays,
@@ -22,24 +20,13 @@ import {
   timeLabel,
   weekStart,
 } from "@/lib/dates";
+import { EventForm, draftFromEvent, emptyDraft, toMin, type EventDraft } from "@/components/tasks/event-form";
 import type { CalEvent } from "@/lib/types-tasks";
 import { EmptyState } from "@/components/empty-state";
 
 const DOW = ["M", "T", "W", "T", "F", "S", "S"] as const;
 const DOW_FULL = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 const MAX_DOTS = 3;
-
-const toMin = (hhmm: string): number | null => {
-  if (!hhmm) return null;
-  const [h, m] = hhmm.split(":").map(Number);
-  if (!Number.isFinite(h) || !Number.isFinite(m)) return null;
-  return h * 60 + m;
-};
-
-const toHHMM = (min: number | null): string => {
-  if (min === null) return "";
-  return `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
-};
 
 function rangeLabel(e: CalEvent) {
   if (e.startMin === null) return "All day";
@@ -68,12 +55,8 @@ export function MonthCalendar({
   selected: string;
   onSelect: (d: string) => void;
 }) {
-  const [title, setTitle] = useState("");
-  const [time, setTime] = useState("");
-  const [duration, setDuration] = useState(60);
-  const [location, setLocation] = useState("");
+  const [draft, setDraft] = useState<EventDraft>(() => emptyDraft(selected));
   const [editing, setEditing] = useState<string | null>(null);
-  const [category, setCategory] = useState<CalCategory>("other");
   const field = useRef<HTMLInputElement>(null);
 
   const matrix = monthMatrix(month);
@@ -90,21 +73,19 @@ export function MonthCalendar({
   const dayEvents = byDate.get(selected) ?? [];
   const week = Array.from({ length: 7 }, (_, i) => addDays(weekStart(selected), i));
   const edited = editing ? events.find((e) => e.id === editing) : undefined;
+  /* The day list drives which day the inline form writes to, so the draft's own
+     date is overridden here rather than kept in sync on every selection. */
+  const formDraft: EventDraft = { ...draft, date: selected };
 
   const reset = () => {
-    setTitle("");
-    setTime("");
-    setDuration(60);
-    setLocation("");
+    setDraft(emptyDraft(selected));
     setEditing(null);
-    setCategory("other");
   };
 
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const value = title.trim();
+  const submit = () => {
+    const value = formDraft.title.trim();
     if (!value) return;
-    const startMin = toMin(time);
+    const startMin = toMin(formDraft.time);
     const payload = {
       title: value,
       date: selected,
@@ -112,11 +93,11 @@ export function MonthCalendar({
       /* Any length, in minutes, rather than a short list of presets. The form
          collects it as hours + minutes; a zero-length event is nudged to one
          minute rather than stored as a point in time. */
-      durationMin: startMin === null ? null : Math.max(1, duration),
+      durationMin: startMin === null ? null : Math.max(1, formDraft.duration),
       /* The location rides in the event's otherwise-unused note column, so it
          syncs with the rest of the event and needs no new column. */
-      note: location.trim(),
-      category,
+      note: formDraft.location.trim(),
+      category: formDraft.category,
     };
     if (edited) updateEvent(edited.id, payload);
     else addEvent(payload);
@@ -277,11 +258,7 @@ export function MonthCalendar({
                     type="button"
                     onClick={() => {
                       setEditing(e.id);
-                      setTitle(e.title);
-                      setTime(toHHMM(e.startMin));
-                      setDuration(e.durationMin ?? 60);
-                      setLocation(e.note);
-                      setCategory(e.category);
+                      setDraft(draftFromEvent(e));
                     }}
                     className="rounded px-1.5 py-0.5 text-[11px] text-ink-3 transition-colors hover:text-ink-2"
                   >
@@ -309,112 +286,16 @@ export function MonthCalendar({
           />
         )}
 
-        <form onSubmit={submit} className="mt-3">
-          <div className="flex flex-wrap gap-2">
-            <input
-              ref={field}
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder={edited ? "Edit event" : "Add an event"}
-              aria-label="Event title"
-              className="min-w-0 flex-1 rounded-lg border border-hairline bg-white/[0.07] px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-[var(--color-accent)] focus:outline-none"
-            />
-            <input
-              type="time"
-              value={time}
-              onChange={(e) => setTime(e.target.value)}
-              aria-label="Event time"
-              className="num rounded-lg border border-hairline bg-white/[0.07] px-2.5 py-2 text-sm text-ink focus:border-[var(--color-accent)] focus:outline-none"
-            />
-            {time ? (
-              <div className="flex items-center gap-1" role="group" aria-label="Event duration">
-                <input
-                  type="number"
-                  min={0}
-                  max={24}
-                  value={Math.floor(duration / 60)}
-                  onChange={(e) => {
-                    const v = Number(e.target.value);
-                    const h = Number.isFinite(v) ? Math.max(0, Math.min(24, Math.floor(v))) : 0;
-                    setDuration(h * 60 + (duration % 60));
-                  }}
-                  aria-label="Duration hours"
-                  className="num w-12 rounded-lg border border-hairline bg-white/[0.07] px-2 py-2 text-sm text-ink focus:border-[var(--color-accent)] focus:outline-none"
-                />
-                <span className="text-[11px] text-ink-3">h</span>
-                <input
-                  type="number"
-                  min={0}
-                  max={59}
-                  step={5}
-                  value={duration % 60}
-                  onChange={(e) => {
-                    const v = Number(e.target.value);
-                    const m = Number.isFinite(v) ? Math.max(0, Math.min(59, Math.floor(v))) : 0;
-                    setDuration(Math.floor(duration / 60) * 60 + m);
-                  }}
-                  aria-label="Duration minutes"
-                  className="num w-12 rounded-lg border border-hairline bg-white/[0.07] px-2 py-2 text-sm text-ink focus:border-[var(--color-accent)] focus:outline-none"
-                />
-                <span className="text-[11px] text-ink-3">m</span>
-              </div>
-            ) : null}
-            <button
-              type="submit"
-              disabled={!title.trim()}
-              className="shrink-0 rounded-lg border border-hairline-strong bg-raised px-3.5 py-2 text-sm font-medium text-ink transition-colors hover:bg-inset disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              {edited ? "Update" : "Add"}
-            </button>
-            {edited ? (
-              <button
-                type="button"
-                onClick={reset}
-                className="shrink-0 rounded-lg px-2.5 py-2 text-sm text-ink-3 transition-colors hover:text-ink-2"
-              >
-                Cancel
-              </button>
-            ) : null}
-          </div>
-
-          <input
-            value={location}
-            onChange={(e) => setLocation(e.target.value)}
-            placeholder="Location (optional)"
-            aria-label="Location"
-            maxLength={200}
-            className="mt-2 w-full rounded-lg border border-hairline bg-white/[0.07] px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-[var(--color-accent)] focus:outline-none"
-          />
-
-          <fieldset className="mt-2.5 flex flex-wrap items-center gap-1.5">
-            <legend className="sr-only">Category</legend>
-            {CATEGORIES.map((c) => {
-              const on = category === c.id;
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  aria-pressed={on}
-                  aria-label={`Category: ${c.label}`}
-                  onClick={() => setCategory(c.id)}
-                  className={[
-                    "flex items-center gap-1.5 rounded-full border px-2 py-1 text-[11px] transition-colors",
-                    on
-                      ? "border-[var(--color-accent-dim)] bg-white/[0.07] text-ink"
-                      : "border-hairline text-ink-3 hover:text-ink-2",
-                  ].join(" ")}
-                >
-                  <span
-                    aria-hidden
-                    className="h-1.5 w-1.5 rounded-full"
-                    style={{ background: c.color }}
-                  />
-                  {c.label}
-                </button>
-              );
-            })}
-          </fieldset>
-        </form>
+        <EventForm
+          draft={formDraft}
+          onChange={setDraft}
+          onSubmit={submit}
+          submitLabel={edited ? "Update" : "Add"}
+          onCancel={edited ? reset : undefined}
+          titlePlaceholder={edited ? "Edit event" : "Add an event"}
+          titleRef={field}
+          className="mt-3"
+        />
       </div>
     </div>
   );

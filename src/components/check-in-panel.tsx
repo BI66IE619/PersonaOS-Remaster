@@ -12,6 +12,7 @@ import {
   subscribe,
 } from "@/lib/checkins";
 import { solid } from "@/lib/theme";
+import { success } from "@/lib/haptics";
 import type { CheckIn } from "@/lib/types";
 
 const SCALES = [
@@ -137,6 +138,7 @@ export function CheckInPanel({ today }: { today: string }) {
   const state = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   const [draft, setDraft] = useState<CheckIn | null>(null);
   const [saved, setSaved] = useState(false);
+  const [saveSeq, setSaveSeq] = useState(0);
   const [askingClear, setAskingClear] = useState(false);
 
   /* Stable, so the dialog's focus and Escape listener are not torn down and set up
@@ -191,6 +193,8 @@ export function CheckInPanel({ today }: { today: string }) {
     });
     setDraft(null);
     setSaved(true);
+    setSaveSeq((n) => n + 1);
+    success();
   };
 
   const hasWin = !!entry?.win.trim();
@@ -219,7 +223,23 @@ export function CheckInPanel({ today }: { today: string }) {
             Back to today
           </button>
         ) : saved ? (
-          <span className="text-[11px] text-ink-3">Saved</span>
+          <span
+            key={saveSeq}
+            className="pop-in inline-flex items-center gap-1 text-[11px]"
+            style={{ color: "var(--color-good)" }}
+          >
+            <svg viewBox="0 0 12 12" className="h-3 w-3" aria-hidden>
+              <path
+                d="M2.5 6.4 4.8 8.7 9.5 3.6"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            Saved
+          </span>
         ) : null}
       </div>
 

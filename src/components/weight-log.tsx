@@ -2,6 +2,7 @@
 
 import { useState, useSyncExternalStore } from "react";
 import { Sparkline } from "@/components/sparkline";
+import { success, tap } from "@/lib/haptics";
 import {
   EMPTY_LOGS,
   getServerSnapshot,
@@ -52,6 +53,7 @@ export function WeightLog({ date }: { date: string }) {
     if (!Number.isFinite(lb) || lb <= 0) return;
     logWeight(date, lb);
     setInput("");
+    success();
   };
 
   const startEditLog = (d: string) => {
@@ -62,7 +64,10 @@ export function WeightLog({ date }: { date: string }) {
   const commitEditLog = () => {
     if (!editingDate) return;
     const lb = Number(editValue);
-    if (Number.isFinite(lb) && lb > 0) logWeight(editingDate, lb);
+    if (Number.isFinite(lb) && lb > 0) {
+      logWeight(editingDate, lb);
+      tap();
+    }
     setEditingDate(null);
   };
 
@@ -203,7 +208,10 @@ export function WeightLog({ date }: { date: string }) {
 
                 <button
                   type="button"
-                  onClick={() => removeWeight(d)}
+                  onClick={() => {
+                    tap();
+                    removeWeight(d);
+                  }}
                   aria-label={`Remove weight for ${shortDate(d)}`}
                   className="shrink-0 rounded px-1 text-[11px] text-ink-3 transition-colors hover:text-[var(--color-low)]"
                 >

@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { PageShell } from "@/components/page-shell";
-import { MonthCalendar } from "@/components/tasks/month-calendar";
+import { EventsCalendar } from "@/components/tasks/events-calendar";
 import { TaskPanel } from "@/components/tasks/task-panel";
 import { HabitList } from "@/components/tasks/habit-list";
 import {
@@ -35,8 +35,6 @@ export function TasksScreen({
 }) {
   const state = useSyncExternalStore(subscribe, getSnapshot, () => EMPTY_TASKS);
   const habitState = useSyncExternalStore(subscribeHabits, habitsSnapshot, () => EMPTY_HABITS);
-  const [month, setMonth] = useState(view.date.slice(0, 7));
-  const [selected, setSelected] = useState(view.date);
 
   /* Two boxes rather than one list: assignments carry a subject that an ordinary
      to-do does not, so mixing them put a field on rows that would never use it.
@@ -86,14 +84,7 @@ export function TasksScreen({
 
         <main className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
           <section className="lg:col-span-8">
-            <MonthCalendar
-              events={state.events}
-              today={view.date}
-              month={month}
-              onMonthChange={setMonth}
-              selected={selected}
-              onSelect={setSelected}
-            />
+            <EventsCalendar events={state.events} today={view.date} />
           </section>
 
           <section className="space-y-4 lg:col-span-4">

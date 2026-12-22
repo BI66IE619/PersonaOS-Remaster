@@ -21,6 +21,7 @@ import {
   scheduleLabel,
 } from "@/lib/habit-schedule";
 import { EmptyState } from "@/components/empty-state";
+import { success, tap } from "@/lib/haptics";
 import type { Habit } from "@/lib/types-habits";
 import { solid } from "@/lib/theme";
 
@@ -34,7 +35,7 @@ function streakLabel(n: number) {
 
 function Tick() {
   return (
-    <svg viewBox="0 0 12 12" aria-hidden className="h-3 w-3">
+    <svg viewBox="0 0 12 12" aria-hidden className="pop-in h-3 w-3">
       <path
         d="M2.5 6.4 4.8 8.7 9.5 3.9"
         fill="none"
@@ -311,7 +312,11 @@ function HabitRow({
               ? `${habit.name} is paused`
               : `${habit.name} is not scheduled today`
         }
-        onClick={() => toggleHabit(habit.id, today)}
+        onClick={() => {
+          if (!doneToday) success();
+          else tap();
+          toggleHabit(habit.id, today);
+        }}
         disabled={!dueToday}
         title={dueToday ? undefined : pausedToday ? "Paused" : "Rest day"}
         className={[
