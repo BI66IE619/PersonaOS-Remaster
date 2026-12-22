@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { PageShell } from "@/components/page-shell";
-import { CheckInPanel } from "@/components/check-in-panel";
+import { CheckInSection } from "@/components/check-in-section";
 import { DayHeader } from "@/components/day-header";
 import { HealthConnectCard } from "@/components/health-connect-card";
 import { SleepStageBar } from "@/components/sleep-stage-bar";
@@ -100,7 +100,7 @@ export function TodayPage({ view }: { view: TodayView }) {
         </section>
 
         {/* how the day actually felt */}
-        <CheckInPanel key={view.date} today={view.date} />
+        <CheckInSection key={view.date} today={view.date} />
 
         <SleepInsights series={view.sleepSeries} today={view.date} />
 

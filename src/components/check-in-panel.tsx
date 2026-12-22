@@ -134,7 +134,14 @@ function ConfirmClearCheckIns({
   );
 }
 
-export function CheckInPanel({ today }: { today: string }) {
+export function CheckInPanel({
+  today,
+  onHide,
+}: {
+  today: string;
+  /** Collapses the panel to the slim "hidden" row (see CheckInSection). */
+  onHide?: () => void;
+}) {
   const state = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   const [draft, setDraft] = useState<CheckIn | null>(null);
   const [saved, setSaved] = useState(false);
@@ -210,37 +217,49 @@ export function CheckInPanel({ today }: { today: string }) {
 
   return (
     <section className="panel p-5 lg:col-span-5" aria-labelledby="checkin-heading">
-      <div className="flex items-baseline justify-between gap-3">
+      <div className="flex items-center justify-between gap-3">
         <h2 id="checkin-heading" className="panel-title">
           {selected === today ? "How'd today go" : `How'd ${weekdayName(selected)} go`}
         </h2>
-        {selected !== today ? (
-          <button
-            type="button"
-            onClick={() => select(today)}
-            className="text-[11px] text-ink-3 transition-colors hover:text-ink-2"
-          >
-            Back to today
-          </button>
-        ) : saved ? (
-          <span
-            key={saveSeq}
-            className="pop-in inline-flex items-center gap-1 text-[11px]"
-            style={{ color: "var(--color-good)" }}
-          >
-            <svg viewBox="0 0 12 12" className="h-3 w-3" aria-hidden>
-              <path
-                d="M2.5 6.4 4.8 8.7 9.5 3.6"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            Saved
-          </span>
-        ) : null}
+        <div className="flex items-center gap-3">
+          {selected !== today ? (
+            <button
+              type="button"
+              onClick={() => select(today)}
+              className="text-[11px] text-ink-3 transition-colors hover:text-ink-2"
+            >
+              Back to today
+            </button>
+          ) : saved ? (
+            <span
+              key={saveSeq}
+              className="pop-in inline-flex items-center gap-1 text-[11px]"
+              style={{ color: "var(--color-good)" }}
+            >
+              <svg viewBox="0 0 12 12" className="h-3 w-3" aria-hidden>
+                <path
+                  d="M2.5 6.4 4.8 8.7 9.5 3.6"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              Saved
+            </span>
+          ) : null}
+          {onHide ? (
+            <button
+              type="button"
+              onClick={onHide}
+              aria-label="Hide check-in"
+              className="text-[11px] text-ink-3 transition-colors hover:text-ink-2"
+            >
+              Hide
+            </button>
+          ) : null}
+        </div>
       </div>
 
       <div className="mt-4 space-y-3">

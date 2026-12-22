@@ -297,12 +297,20 @@ export function WeekCalendar({
           {days.map((d) => {
             const allDay = (byDate.get(d) ?? []).filter((e) => e.startMin === null);
             return (
-              <div key={d} className="min-h-[28px] space-y-1 border-l border-hairline p-0.5">
+              <div
+                key={d}
+                onClick={() => openAdd(d, null)}
+                title="Add an all-day event"
+                className="min-h-[28px] cursor-pointer space-y-1 border-l border-hairline p-0.5"
+              >
                 {allDay.map((e) => (
                   <button
                     key={e.id}
                     type="button"
-                    onClick={() => openEdit(e)}
+                    onClick={(ev) => {
+                      ev.stopPropagation();
+                      openEdit(e);
+                    }}
                     aria-label={`${e.title}, All day, ${categoryLabel(e.category)}`}
                     title={`${e.title} · All day${e.note ? ` · ${e.note}` : ""}`}
                     className="block w-full truncate rounded px-1.5 py-0.5 text-left text-[10px] transition-colors"
@@ -447,7 +455,7 @@ export function WeekCalendar({
         </div>
 
         <p className="mt-2 text-[10px] text-ink-3">
-          Click an empty time to add · drag an event to move it · “Add event” works for any day
+          Click a time or the all-day row to add · drag to move · “Add event” works for any day
         </p>
       </div>
 

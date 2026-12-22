@@ -5,6 +5,7 @@ import type { Route } from "next";
 import { useSyncExternalStore } from "react";
 import { byDate as checkInByDate, getServerSnapshot as ciServer, getSnapshot as ciSnapshot, subscribe as ciSub } from "@/lib/checkins";
 import { getServerSnapshot as weightServer, getSnapshot as weightSnapshot, logsOf, subscribe as weightSub } from "@/lib/weight-log";
+import { getServerSnapshot as prefServer, getSnapshot as prefSnapshot, subscribe as prefSub } from "@/lib/ui-prefs";
 import { daysBetween } from "@/lib/dates";
 import { SportSessionRow } from "@/components/home/sport-session-row";
 import type { TodayView } from "@/lib/types";
@@ -74,6 +75,9 @@ function State({
 export function LoggedTodayPanel({ today, workouts }: { today: string; workouts?: TodayView["today"]["workouts"] }) {
   const checkIns = useSyncExternalStore(ciSub, ciSnapshot, ciServer);
   const weights = logsOf(useSyncExternalStore(weightSub, weightSnapshot, weightServer));
+  /* Hiding the check-in on Vitals also drops its prompt here — the point of hiding
+     a feature you do not use is not to be asked about it from another tab. */
+  const checkInsHidden = useSyncExternalStore(prefSub, prefSnapshot, prefServer).hideCheckIn;
 
   const ci = checkInByDate(checkIns.entries, today);
 
@@ -100,22 +104,24 @@ export function LoggedTodayPanel({ today, workouts }: { today: string; workouts?
     <section className="panel flex flex-col p-5 lg:col-span-7">
       <span className="label-xs shrink-0">Logged today</span>
       <div className="mt-4 flex flex-1 flex-col justify-center gap-2">
-        <State
-          href="/vitals"
-          label="How the day went"
-          done={ciDone}
-          detail={
-            ciDone
-              ? rated > 0
-                ? `${rated} of 3 rated`
-                : ci?.win
-                  ? "win noted"
-                  : "rated"
-              : "Not rated yet"
-          }
-          cta="Vitality"
-          mark={ciDone ? undefined : "Not logged yet"}
-        />
+        {checkInsHidden ? null : (
+          <State
+            href="/vitals"
+            label="How the day went"
+            done={ciDone}
+            detail={
+              ciDone
+                ? rated > 0
+                  ? `${rated} of 3 rated`
+                  : ci?.win
+                    ? "win noted"
+                    : "rated"
+                : "Not rated yet"
+            }
+            cta="Vitality"
+            mark={ciDone ? undefined : "Not logged yet"}
+          />
+        )}
         <SportSessionRow today={today} workouts={workouts} />
         {weighedToday ? null : (
           <State

@@ -79,6 +79,10 @@ export function EventForm({
   className?: string;
 }) {
   const set = (patch: Partial<EventDraft>) => onChange({ ...draft, ...patch });
+  /* An event with no time is an all-day event — either it genuinely lasts the day,
+     or the exact time is not known yet. Surfaced as an explicit option so leaving
+     the time blank reads as a choice rather than an oversight. */
+  const allDay = draft.time === "";
 
   return (
     <form
@@ -114,6 +118,20 @@ export function EventForm({
           aria-label="Event time"
           className="num rounded-lg border border-hairline bg-white/[0.07] px-2.5 py-2 text-sm text-ink focus:border-[var(--color-accent)] focus:outline-none"
         />
+        <button
+          type="button"
+          aria-pressed={allDay}
+          onClick={() => set({ time: "" })}
+          title="No set time — shows all day"
+          className={[
+            "shrink-0 rounded-lg border px-2.5 py-2 text-[11px] transition-colors",
+            allDay
+              ? "border-[var(--color-accent-dim)] bg-white/[0.10] text-ink"
+              : "border-hairline text-ink-3 hover:border-[var(--color-accent)] hover:text-ink-2",
+          ].join(" ")}
+        >
+          All day
+        </button>
         {draft.time ? (
           <div className="flex items-center gap-1" role="group" aria-label="Event duration">
             <input
