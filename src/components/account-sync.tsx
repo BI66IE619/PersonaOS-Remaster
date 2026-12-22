@@ -89,6 +89,23 @@ export function AccountSync({ userId }: { userId: string }) {
     void syncPlansNow();
   }, []);
 
+  /* Coming back to the app pulls anything the other device wrote. Tab switches no
+     longer remount this component, so without this a change made elsewhere would
+     wait for the next full open; the throttle stops focus from becoming a sync
+     storm. */
+  useEffect(() => {
+    let last = Date.now();
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - last < 30_000) return;
+      last = Date.now();
+      void syncJournalNow();
+      void syncPlansNow();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
+
   useEffect(() => {
     if (!started.current) return;
     scheduleJournalSync();

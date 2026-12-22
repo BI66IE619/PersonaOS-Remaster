@@ -100,6 +100,7 @@ function WorkoutRow({ progress, streak }: { progress: SessionProgress; streak: n
   return (
     <Link
       href="/body"
+      prefetch={true}
       className="flex items-center gap-3 rounded-md py-1.5 transition-colors hover:bg-white/[0.04]"
     >
       <Dot done={done} />

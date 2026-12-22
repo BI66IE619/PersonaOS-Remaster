@@ -20,3 +20,4 @@ export function getProvider(): DataProvider {
 }
 
 export { SyncProvider } from "./sync";
+export { getTodayDate, getBodyView } from "./sync";

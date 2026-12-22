@@ -258,6 +258,27 @@ function partialView(
 }
 
 /**
+ * The signed-in user's day key and zone, resolved once.
+ *
+ * Every page that renders a date needs this; only the health screens need the whole
+ * TodayView around it. Kept in one place so the timezone fallback chain cannot
+ * drift between the full view and the lighter date/body reads.
+ */
+async function resolveToday(): Promise<{ userId: string; now: Date; today: string; tz: string }> {
+  const userId = await requireUserId();
+  const now = new Date();
+  /* The request's own zone (device cookie or Vercel's IP header) beats the stored
+     default when present — and skipping the profile read in that common case saves
+     a database round-trip on every page render. */
+  let tz = await requestTimezone();
+  if (!tz) {
+    const profile = await getProfile(userId);
+    tz = profile?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+  }
+  return { userId, now, today: dayKeyInTz(now, tz), tz };
+}
+
+/**
  * The real provider.
  *
  * Never invents anything. With no rows it returns an empty view; with activity but
@@ -268,25 +289,14 @@ function partialView(
  */
 export class SyncProvider implements DataProvider {
   async getToday(): Promise<TodayView> {
-    let userId: string;
+    let resolved: Awaited<ReturnType<typeof resolveToday>>;
     try {
-      userId = await requireUserId();
+      resolved = await resolveToday();
     } catch (e) {
       if (e instanceof Unauthenticated) return emptyTodayView();
       throw e;
     }
-
-    const now = new Date();
-
-    /* The profile is read first because it carries the zone that decides which day
-       "today" is, and every query below is bounded by that day. Taking it from the
-       server's own clock instead files an evening in the US under tomorrow. */
-    const profile = await getProfile(userId);
-    const tz =
-      (await requestTimezone()) ||
-      profile?.timezone ||
-      Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const today = dayKeyInTz(now, tz);
+    const { userId, now, tz, today } = resolved;
     /* Both reads take an exclusive lower bound, hence the extra day. */
     const fromDay = addDays(today, -WINDOW_DAYS);
 
@@ -656,4 +666,33 @@ function composeBody(
   }
   if (scalePoints.length) body.scalePoints = scalePoints;
   return body;
+}
+
+/**
+ * Today's date for the signed-in user, for pages that only need the day key.
+ *
+ * Plan and Notes used to call getToday() for this one string — reading 120 days of
+ * sleep and activity and running the readiness pipeline for figures they never
+ * render. This reads the profile zone and nothing else.
+ */
+export async function getTodayDate(): Promise<string> {
+  return (await resolveToday()).today;
+}
+
+/**
+ * The body half of TodayView on its own.
+ *
+ * The Body screen uses only the weight/body-composition card and today's date, so
+ * it does not need the sessions table or the scoring pipeline either. Same two
+ * reads the card itself uses, through the same composeBody, so the numbers stay
+ * identical to the full view.
+ */
+export async function getBodyView(): Promise<{ date: string; body: TodayView["body"] }> {
+  const { userId, today } = await resolveToday();
+  const fromDay = addDays(today, -WINDOW_DAYS);
+  const [rows, weightLog] = await Promise.all([
+    getHealthDaily(userId, fromDay, today),
+    getWeightLog(userId, addDays(today, -BODY_WINDOW_DAYS)),
+  ]);
+  return { date: today, body: composeBody(rows, weightLog, today) };
 }

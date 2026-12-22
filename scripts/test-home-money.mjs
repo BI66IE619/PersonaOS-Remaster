@@ -109,7 +109,7 @@ console.log("\nhome reads the same source as the tab");
    generator instead of loadMoney. Behavioural coverage of this needs a browser
    session, so this asserts the wiring that caused it. */
 const page = await import("node:fs/promises").then((fs) =>
-  fs.readFile(new URL("../src/app/home/page.tsx", import.meta.url), "utf8"),
+  fs.readFile(new URL("../src/app/(app)/home/page.tsx", import.meta.url), "utf8"),
 );
 check("home imports loadMoney", /from "@\/lib\/finance\/money-data"/.test(page));
 check("home calls loadMoney", /loadMoney\(/.test(page));
@@ -118,7 +118,7 @@ check("home calls loadMoney", /loadMoney\(/.test(page));
    when real rows exist, which was the bug. */
 check(
   "the seed is only a fallback for an unlinked account",
-  /money\.linked && money\.view \? money\.view : seed/.test(page),
+  /money\.linked && money\.view \? money\.view : buildMoneyView/.test(page),
 );
 check("home reports whether a bank is linked", /linked:/.test(page));
 

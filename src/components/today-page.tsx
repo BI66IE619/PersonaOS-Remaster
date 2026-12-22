@@ -150,6 +150,7 @@ export function TodayPage({ view }: { view: TodayView }) {
 
       <Link
         href="/body"
+        prefetch={true}
         className="panel mt-4 flex items-center justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-white/[0.07]"
       >
         <span className="min-w-0">

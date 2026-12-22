@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Route } from "next";
 import { House, HeartPulse, ListTodo, NotebookPen, Sparkles, Wallet } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { NavPending } from "@/components/nav-pending";
 
 type MobileLink = {
   href: Route;
@@ -43,9 +44,10 @@ export function MobileNav({ current }: { current: string }) {
       <div className="pointer-events-auto flex items-center gap-2.5">
         <Link
           href="/home"
+          prefetch={true}
           aria-label="Home"
           aria-current={current === "/home" ? "page" : undefined}
-          className="flex h-11 w-11 items-center justify-center rounded-full border border-white/25 transition-colors"
+          className="relative flex h-11 w-11 items-center justify-center rounded-full border border-white/25 transition-colors"
           style={{
             background: "linear-gradient(180deg, #ffffff24 0%, #ffffff10 100%)",
             backdropFilter: "blur(var(--blur-glass))",
@@ -54,6 +56,7 @@ export function MobileNav({ current }: { current: string }) {
           }}
         >
           <House size={19} strokeWidth={2} aria-hidden />
+          <NavPending />
         </Link>
 
         <div
@@ -71,15 +74,17 @@ export function MobileNav({ current }: { current: string }) {
               <Link
                 key={l.href}
                 href={l.href}
+                prefetch={true}
                 aria-label={l.label}
                 aria-current={active ? "page" : undefined}
-                className="flex h-9 w-9 items-center justify-center rounded-full transition-colors"
+                className="relative flex h-9 w-9 items-center justify-center rounded-full transition-colors"
                 style={{
                   background: active ? "#ffffff1f" : "transparent",
                   color: active ? "var(--color-ink)" : "var(--color-ink-3)",
                 }}
               >
                 <Icon size={18} strokeWidth={2} aria-hidden />
+                <NavPending />
               </Link>
             );
           })}
@@ -87,9 +92,10 @@ export function MobileNav({ current }: { current: string }) {
 
         <Link
           href="/mentor"
+          prefetch={true}
           aria-label="Mentor"
           aria-current={current === "/mentor" ? "page" : undefined}
-          className="flex h-11 w-11 items-center justify-center rounded-full border border-white/25 transition-colors"
+          className="relative flex h-11 w-11 items-center justify-center rounded-full border border-white/25 transition-colors"
           style={{
             background: "linear-gradient(180deg, #ffffff24 0%, #ffffff10 100%)",
             backdropFilter: "blur(var(--blur-glass))",
@@ -98,6 +104,7 @@ export function MobileNav({ current }: { current: string }) {
           }}
         >
           <Sparkles size={19} strokeWidth={2} aria-hidden />
+          <NavPending />
         </Link>
       </div>
     </nav>

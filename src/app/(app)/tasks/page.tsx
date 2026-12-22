@@ -1,6 +1,5 @@
 import { TasksScreen } from "@/components/tasks/tasks-screen";
-import { AccountSync } from "@/components/account-sync";
-import { getProvider } from "@/lib/providers";
+import { getTodayDate } from "@/lib/providers";
 import { requireUserId, getPlanEvents, getPlanTasks, getPlanHabits, getPlanHabitDays } from "@/lib/dal";
 
 // Reads "now", so it must never be prerendered into a frozen day at build time.
@@ -81,28 +80,17 @@ async function loadPlan(userId: string): Promise<{
 }
 
 export default async function TasksPage() {
-  /* Resolved once, up front, and passed down.
-   *
-   * Two requireUserId() calls in one render would be two chances to read two
-   * different answers — the proxy refreshes the session on every request, and a
-   * refresh landing between two cookie reads is a real possibility. More to the point,
-   * both stores need this same id to bind their local records to, and an id that
-   * differed by a single character between the two reads would empty them. */
   const userId = await requireUserId();
-  const view = await getProvider().getToday();
-  const plan = await loadPlan(userId);
+  /* The calendar only needs today's day key, not the readiness/sleep view — so the
+     light date read runs alongside the plan queries instead of building TodayView. */
+  const [today, plan] = await Promise.all([getTodayDate(), loadPlan(userId)]);
 
   return (
-    <>
-      {/* Binds the plan stores to the account and keeps them syncing. Above the
-          screen so the stores are claimed before it reads a snapshot of them. */}
-      <AccountSync userId={userId} />
-      <TasksScreen
-        view={view}
-        initialEvents={plan?.events ?? null}
-        initialTasks={plan?.tasks ?? null}
-        initialHabits={plan?.habits ?? null}
-      />
-    </>
+    <TasksScreen
+      today={today}
+      initialEvents={plan?.events ?? null}
+      initialTasks={plan?.tasks ?? null}
+      initialHabits={plan?.habits ?? null}
+    />
   );
 }

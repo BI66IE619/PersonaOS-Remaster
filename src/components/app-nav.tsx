@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { MobileNav } from "@/components/mobile-nav";
 import { Brand } from "@/components/brand";
+import { NavPending } from "@/components/nav-pending";
 
 /* Mirrors the mobile bar: Home stands alone, then the four destinations in the
    same order, then Mentor. The brand already links to /home, but a tab you can
@@ -82,7 +83,7 @@ export function AppNav() {
         aria-label="Primary"
         className="mx-auto hidden w-full max-w-6xl items-center justify-between gap-4 px-4 pt-5 sm:flex sm:px-6"
       >
-        <Link href="/home" data-nav-brand className="text-sm font-semibold tracking-tight">
+        <Link href="/home" prefetch={true} data-nav-brand className="text-sm font-semibold tracking-tight">
           <Brand />
         </Link>
         <div ref={listRef} className="relative flex items-center gap-1">
@@ -109,11 +110,13 @@ export function AppNav() {
               <Link
                 key={l.href}
                 href={l.href}
+                prefetch={true}
                 aria-current={active ? "page" : undefined}
                 className="relative rounded-lg px-3 py-1.5 text-sm transition-colors"
                 style={{ color: active ? "var(--color-ink)" : "var(--color-ink-3)" }}
               >
                 {l.label}
+                <NavPending />
               </Link>
             );
           })}

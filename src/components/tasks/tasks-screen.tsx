@@ -18,15 +18,14 @@ import {
 } from "@/lib/habits";
 import { EMPTY_TASKS } from "@/lib/types-tasks";
 import { EMPTY_HABITS } from "@/lib/types-habits";
-import type { TodayView } from "@/lib/types";
 
 export function TasksScreen({
-  view,
+  today,
   initialEvents = null,
   initialTasks = null,
   initialHabits = null,
 }: {
-  view: TodayView;
+  today: string;
   /** The account's plan, read server-side for the first paint. Null when that read
    *  failed, which is not the same as an empty plan — see the effect below. */
   initialEvents?: unknown[] | null;
@@ -43,10 +42,10 @@ export function TasksScreen({
   const assignments = state.tasks.filter((t) => t.category === "assignments");
   const personalOther = state.tasks.filter((t) => t.category !== "assignments");
 
-  /* Ownership and the sync schedule live in <AccountSync>, which the page mounts
-     above this screen — the plan stores are read and written from Home too, so
-     binding them here would leave the Home habit panel pushing nothing. This
-     screen only seeds from the server render and draws. */
+  /* Ownership and the sync schedule live in <AccountSync>, which the signed-in
+     layout mounts above this screen — the plan stores are read and written from
+     Home too, so binding them here would leave the Home habit panel pushing
+     nothing. This screen only seeds from the server render and draws. */
 
   /* Seed from the server, once.
    *
@@ -84,14 +83,14 @@ export function TasksScreen({
 
         <main className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
           <section className="lg:col-span-8">
-            <EventsCalendar events={state.events} today={view.date} />
+            <EventsCalendar events={state.events} today={today} />
           </section>
 
           <section className="space-y-4 lg:col-span-4">
             <TaskPanel
               label="Personal & other"
               tasks={personalOther}
-              today={view.date}
+              today={today}
               categories={["personal", "other"]}
               addPlaceholder="Add a task"
               emptyTitle="No tasks yet."
@@ -101,7 +100,7 @@ export function TasksScreen({
             <TaskPanel
               label="Assignments"
               tasks={assignments}
-              today={view.date}
+              today={today}
               categories={["assignments"]}
               subject
               addPlaceholder="Add an assignment"
@@ -124,7 +123,7 @@ export function TasksScreen({
           </section>
 
           <section className="lg:col-span-12">
-            <HabitList habits={habitState.habits} today={view.date} />
+            <HabitList habits={habitState.habits} today={today} />
           </section>
         </main>
     </PageShell>

@@ -346,6 +346,35 @@
     animation: pop-in var(--dur-2) var(--ease-spring) both;
   }
 
+  /* A quiet pending dot for a navigation that is actually waiting. Prefetched
+     transitions skip the pending phase; the delay keeps a fast one from flashing. */
+  .nav-hint {
+    position: absolute;
+    left: 50%;
+    bottom: 2px;
+    width: 4px;
+    height: 4px;
+    margin-left: -2px;
+    border-radius: 999px;
+    background: var(--color-ink-2);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .nav-hint.is-pending {
+    visibility: visible;
+    animation: nav-hint-in 200ms ease forwards;
+    animation-delay: 100ms;
+  }
+  @keyframes nav-hint-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 0.55;
+    }
+  }
+
   /* The streak dots wipe in left to right via a per-index animation-delay.
      Transform only, no opacity: fourteen of these fire at once when the panel
      is reached, and animating opacity as well meant fourteen more layers being

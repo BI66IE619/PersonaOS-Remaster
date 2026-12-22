@@ -1,5 +1,4 @@
 import { HomeScreen } from "@/components/home-screen";
-import { AccountSync } from "@/components/account-sync";
 import { getProvider } from "@/lib/providers";
 import { buildMoneyView } from "@/lib/finance/view";
 import { loadMoney } from "@/lib/finance/money-data";
@@ -12,8 +11,10 @@ export const dynamic = "force-dynamic";
 
 export default async function Home() {
   const now = new Date();
-  const [view, userId] = await Promise.all([getProvider().getToday(), requireUserId()]);
-  const money = await loadMoney(userId, null);
+  const userId = await requireUserId();
+  /* The health view and the ledger are independent reads; awaiting them in turn
+     made the page wait for one round-trip before starting the other. */
+  const [view, money] = await Promise.all([getProvider().getToday(), loadMoney(userId, null)]);
   const welcome = randomWelcome();
 
   /* Same source as the Money tab, via the same loadMoney call, so the two cannot
@@ -43,23 +44,18 @@ export default async function Home() {
   }));
 
   return (
-    <>
-      {/* Home reads the check-in and weigh-in stores for its Logged today panel,
-          so bind them to the account before it renders. */}
-      <AccountSync userId={userId} />
-      <HomeScreen
-        view={view}
-        welcome={welcome}
-        money={{
-          linked: money.linked,
-          todaySpendCents,
-          spentCents: shown.spentCents,
-          balanceCents: shown.balanceCents,
-          dailySpend,
-          today: view.date,
-          month: monthKey(now),
-        }}
-      />
-    </>
+    <HomeScreen
+      view={view}
+      welcome={welcome}
+      money={{
+        linked: money.linked,
+        todaySpendCents,
+        spentCents: shown.spentCents,
+        balanceCents: shown.balanceCents,
+        dailySpend,
+        today: view.date,
+        month: monthKey(now),
+      }}
+    />
   );
 }

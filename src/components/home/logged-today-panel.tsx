@@ -42,6 +42,7 @@ function State({
   return (
     <Link
       href={href}
+      prefetch={true}
       className="tile flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-white/[0.07]"
     >
       <span

@@ -12,13 +12,21 @@ import { TrainingInsights } from "@/components/training-insights";
 import { ScaleWeightBridge } from "@/components/scale-weight-bridge";
 import type { TodayView } from "@/lib/types";
 
-export function BodyScreen({ view, userId }: { view: TodayView; userId: string }) {
+export function BodyScreen({
+  body,
+  date,
+  userId,
+}: {
+  body: TodayView["body"];
+  date: string;
+  userId: string;
+}) {
   return (
     /* Body is a sub-page of Vitality, not a top-level destination, so the
        nav still marks Vitality current and navigation happens via the back
        button below. */
     <PageShell>
-        <ScaleWeightBridge points={view.body.scalePoints} />
+        <ScaleWeightBridge points={body.scalePoints} />
         <div className="py-4">
           <Link
             href="/vitals"
@@ -35,9 +43,9 @@ export function BodyScreen({ view, userId }: { view: TodayView; userId: string }
             changes nothing for the full-width panels above and below — they are
             alone in their row and their height is their own content. */}
         <main className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-          <BodyPanel body={view.body} date={view.date} className="lg:col-span-12" />
+          <BodyPanel body={body} date={date} className="lg:col-span-12" />
 
-          <TrainingInsights date={view.date} />
+          <TrainingInsights date={date} />
 
           {/* Both columns are flex, because the grid gap only applies between
               grid items and these panels stack inside one section — without it
@@ -58,20 +66,20 @@ export function BodyScreen({ view, userId }: { view: TodayView; userId: string }
               streak is a different kind of claim — a run of sessions rather than
               a weight — and it belongs beside the weight log. */}
           <section className="flex flex-col gap-4 lg:col-span-6">
-            <StrengthLog date={view.date} />
-            <StrengthProgress date={view.date} />
+            <StrengthLog date={date} />
+            <StrengthProgress date={date} />
           </section>
 
           <section className="flex flex-col gap-4 lg:col-span-6">
-            <WeightLog date={view.date} />
+            <WeightLog date={date} />
             {/* flex-1 so the streak grows to the height of the column beside it
                 and its bottom edge lines up with Personal bests, rather than
                 stopping short and leaving the two boxes visibly unlevel. */}
-            <StrengthStreak date={view.date} className="flex-1" />
+            <StrengthStreak date={date} className="flex-1" />
           </section>
 
           <section className="lg:col-span-12">
-            <ProgressPhotos date={view.date} userId={userId} />
+            <ProgressPhotos date={date} userId={userId} />
           </section>
         </main>
     </PageShell>
