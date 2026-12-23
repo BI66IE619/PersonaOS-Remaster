@@ -375,6 +375,18 @@
     }
   }
 
+  /* The week grid hides its scrollbar so the header and all-day rows above it —
+     which do not scroll — keep the same column widths on every platform. The wheel
+     and trackpad still scroll it. */
+  .week-scroll {
+    scrollbar-width: none;
+  }
+  .week-scroll::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+    display: none;
+  }
+
   /* The streak dots wipe in left to right via a per-index animation-delay.
      Transform only, no opacity: fourteen of these fire at once when the panel
      is reached, and animating opacity as well meant fourteen more layers being

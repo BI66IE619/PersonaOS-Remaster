@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, Plus, X } from "lucide-react";
 import { addEvent, removeEvent, updateEvent } from "@/lib/tasks";
 import { categoryColor, categoryLabel } from "@/lib/categories";
 import { addDays, timeLabel, weekStart } from "@/lib/dates";
@@ -14,9 +15,10 @@ import {
 } from "@/components/tasks/event-form";
 import type { CalEvent } from "@/lib/types-tasks";
 
-const HOUR_PX = 48;
+const HOUR_PX = 52;
 const SNAP_MIN = 30;
 const GRID_H = 24 * HOUR_PX;
+const GRID_COLS = "56px repeat(7, minmax(0, 1fr))";
 const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 
 function hourLabel(h: number) {
@@ -106,8 +108,18 @@ function EventEditor({
       aria-modal="true"
       aria-label={editing ? "Edit event" : "Add event"}
     >
-      <div className="w-full max-w-md p-5" style={solid.card}>
-        <span className="label-xs">{editing ? "Edit event" : "Add event"}</span>
+      <div className="w-full max-w-lg p-5" style={solid.card}>
+        <div className="flex items-center justify-between gap-3">
+          <span className="label-xs">{editing ? "Edit event" : "Add event"}</span>
+          <button
+            type="button"
+            onClick={onCancel}
+            aria-label="Close"
+            className="grid h-7 w-7 place-items-center rounded-lg text-ink-3 transition-colors hover:bg-white/[0.07] hover:text-ink"
+          >
+            <X size={15} aria-hidden />
+          </button>
+        </div>
         <div className="mt-3">
           <EventForm
             draft={draft}
@@ -156,6 +168,7 @@ export function WeekCalendar({
 }) {
   const monday = weekStart(anchor);
   const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+  const currentWeek = monday === weekStart(today);
 
   const [editor, setEditor] = useState<{ id: string | null; draft: EventDraft } | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
@@ -228,234 +241,285 @@ export function WeekCalendar({
     <>
       <div className="panel flex flex-col p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => onAnchorChange(addDays(anchor, -7))}
-              aria-label="Previous week"
-              className="num rounded-lg border border-hairline px-2.5 py-1 text-sm text-ink-2 transition-colors hover:bg-white/[0.07]"
-            >
-              &lsaquo;
-            </button>
-            <span className="num min-w-[10.5rem] text-center text-sm font-medium">
-              {weekRangeLabel(days)}
-            </span>
-            <button
-              type="button"
-              onClick={() => onAnchorChange(addDays(anchor, 7))}
-              aria-label="Next week"
-              className="num rounded-lg border border-hairline px-2.5 py-1 text-sm text-ink-2 transition-colors hover:bg-white/[0.07]"
-            >
-              &rsaquo;
-            </button>
-            <button
-              type="button"
-              onClick={() => onAnchorChange(today)}
-              className="rounded-lg border border-hairline px-2.5 py-1 text-[11px] text-ink-3 transition-colors hover:bg-white/[0.07]"
-            >
-              This week
-            </button>
+          <div className="flex items-center gap-2.5">
+            <div className="flex items-center rounded-lg border border-hairline bg-white/[0.03] p-0.5">
+              <button
+                type="button"
+                onClick={() => onAnchorChange(addDays(anchor, -7))}
+                aria-label="Previous week"
+                className="grid h-7 w-7 place-items-center rounded-md text-ink-2 transition-colors hover:bg-white/[0.08] hover:text-ink"
+              >
+                <ChevronLeft size={15} aria-hidden />
+              </button>
+              <button
+                type="button"
+                onClick={() => onAnchorChange(addDays(anchor, 7))}
+                aria-label="Next week"
+                className="grid h-7 w-7 place-items-center rounded-md text-ink-2 transition-colors hover:bg-white/[0.08] hover:text-ink"
+              >
+                <ChevronRight size={15} aria-hidden />
+              </button>
+            </div>
+            <span className="num text-sm font-medium tracking-tight">{weekRangeLabel(days)}</span>
+            {currentWeek ? null : (
+              <button
+                type="button"
+                onClick={() => onAnchorChange(today)}
+                className="rounded-lg border border-hairline px-2.5 py-1 text-[11px] text-ink-3 transition-colors hover:bg-white/[0.06] hover:text-ink-2"
+              >
+                This week
+              </button>
+            )}
           </div>
           {/* Works for any day, including days outside the displayed week via the date field. */}
           <button
             type="button"
             onClick={() => openAdd(today, null)}
-            className="rounded-lg border border-hairline-strong bg-raised px-3 py-1.5 text-[11px] font-medium text-ink transition-colors hover:bg-inset"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-hairline-strong bg-raised px-3 py-1.5 text-[11px] font-medium text-ink transition-colors hover:bg-inset"
           >
+            <Plus size={13} aria-hidden />
             Add event
           </button>
         </div>
 
-        <div className="mt-4 grid" style={{ gridTemplateColumns: "48px repeat(7, minmax(0,1fr))" }}>
-          <div aria-hidden />
-          {days.map((d, i) => {
-            const isToday = d === today;
-            return (
-              <div key={d} className="pb-1.5 text-center">
-                <div className="text-[10px] tracking-wider text-ink-3 uppercase">
-                  {DAY_LABELS[i]}
-                </div>
-                <div
-                  className="num text-sm"
-                  style={{
-                    color: isToday ? "var(--color-ink)" : "var(--color-ink-2)",
-                    fontWeight: isToday ? 600 : 400,
-                  }}
-                >
-                  {Number(d.slice(8))}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        <div
-          className="grid border-t border-hairline"
-          style={{ gridTemplateColumns: "48px repeat(7, minmax(0,1fr))" }}
-        >
-          <div className="py-1 pr-1 text-right text-[9px] leading-tight text-ink-3">all-day</div>
-          {days.map((d) => {
-            const allDay = (byDate.get(d) ?? []).filter((e) => e.startMin === null);
-            return (
-              <div
-                key={d}
-                onClick={() => openAdd(d, null)}
-                title="Add an all-day event"
-                className="min-h-[28px] cursor-pointer space-y-1 border-l border-hairline p-0.5"
-              >
-                {allDay.map((e) => (
-                  <button
-                    key={e.id}
-                    type="button"
-                    onClick={(ev) => {
-                      ev.stopPropagation();
-                      openEdit(e);
-                    }}
-                    aria-label={`${e.title}, All day, ${categoryLabel(e.category)}`}
-                    title={`${e.title} · All day${e.note ? ` · ${e.note}` : ""}`}
-                    className="block w-full truncate rounded px-1.5 py-0.5 text-left text-[10px] transition-colors"
-                    style={{
-                      background: `${categoryColor(e.category)}26`,
-                      borderLeft: `2px solid ${categoryColor(e.category)}`,
-                      color: "var(--color-ink)",
-                    }}
-                  >
-                    {e.title}
-                  </button>
-                ))}
-              </div>
-            );
-          })}
-        </div>
-
-        <div
-          ref={scrollRef}
-          className="mt-1 overflow-y-auto rounded-lg border border-hairline"
-          style={{ height: 560 }}
-        >
-          <div
-            className="grid"
-            style={{ gridTemplateColumns: "48px repeat(7, minmax(0,1fr))", height: GRID_H }}
-          >
-            <div className="relative" aria-hidden>
-              {Array.from({ length: 24 }, (_, h) => (
-                <span
-                  key={h}
-                  className="num absolute right-1 -translate-y-1/2 text-[9px] text-ink-3"
-                  style={{ top: h * HOUR_PX }}
-                >
-                  {hourLabel(h)}
-                </span>
-              ))}
-            </div>
-
-            {days.map((day) => {
-              const placed = layoutDay(byDate.get(day) ?? []);
-              const isToday = day === today;
-              const isDropDay = dropTarget?.day === day;
+        <div className="mt-4 overflow-hidden rounded-xl border border-hairline bg-white/[0.015]">
+          {/* day headers */}
+          <div className="grid border-b border-hairline" style={{ gridTemplateColumns: GRID_COLS }}>
+            <div aria-hidden />
+            {days.map((d, i) => {
+              const isToday = d === today;
               return (
-                <div
-                  key={day}
-                  className="relative cursor-pointer border-l border-hairline"
-                  style={{
-                    backgroundImage: `repeating-linear-gradient(to bottom, var(--color-hairline) 0px, var(--color-hairline) 1px, transparent 1px, transparent ${HOUR_PX}px)`,
-                  }}
-                  onClick={(e) => openAdd(day, minuteFromY(e.clientY, e.currentTarget))}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    e.dataTransfer.dropEffect = "move";
-                    const minute = minuteFromY(e.clientY, e.currentTarget);
-                    if (!dropTarget || dropTarget.day !== day || dropTarget.minute !== minute) {
-                      setDropTarget({ day, minute });
+                <div key={d} className="flex flex-col items-center gap-1.5 py-2.5">
+                  <span className="text-[10px] font-medium tracking-[0.12em] text-ink-3 uppercase">
+                    {DAY_LABELS[i]}
+                  </span>
+                  <span
+                    className="num grid h-7 w-7 place-items-center rounded-full text-[13px]"
+                    style={
+                      isToday
+                        ? { background: "#ffffff14", color: "var(--color-ink)", fontWeight: 600 }
+                        : { color: "var(--color-ink-2)" }
                     }
-                  }}
-                  onDrop={(e) => onDropDay(day, e)}
-                >
-                  {isToday ? (
-                    <div
-                      className="pointer-events-none absolute inset-x-0 z-20"
-                      style={{ top: (nowMin / 60) * HOUR_PX }}
-                    >
-                      <div className="h-px" style={{ background: "var(--color-accent-dim)" }} />
-                      <div
-                        className="absolute -top-1 -left-1 h-2 w-2 rounded-full"
-                        style={{ background: "var(--color-accent-dim)" }}
-                      />
-                    </div>
-                  ) : null}
-
-                  {isDropDay && dropTarget ? (
-                    <div
-                      className="pointer-events-none absolute inset-x-0 z-20"
-                      style={{ top: (dropTarget.minute / 60) * HOUR_PX }}
-                    >
-                      <div className="h-0.5" style={{ background: "var(--color-accent)" }} />
-                      <span className="num absolute -top-4 left-1 rounded bg-black/70 px-1 text-[9px] text-ink">
-                        {timeLabel(dropTarget.minute)}
-                      </span>
-                    </div>
-                  ) : null}
-
-                  {placed.map(({ event, lane, lanes }) => {
-                    const start = event.startMin as number;
-                    const top = (start / 60) * HOUR_PX;
-                    const rawHeight = Math.max(
-                      (Math.max(event.durationMin ?? SNAP_MIN, SNAP_MIN) / 60) * HOUR_PX,
-                      18,
-                    );
-                    const height = Math.min(rawHeight, GRID_H - top - 1);
-                    const isDragging = dragging === event.id;
-                    return (
-                      <button
-                        key={event.id}
-                        type="button"
-                        draggable
-                        data-no-press
-                        onDragStart={(e) => {
-                          e.stopPropagation();
-                          setDragging(event.id);
-                          e.dataTransfer.setData("text/plain", event.id);
-                          e.dataTransfer.effectAllowed = "move";
-                        }}
-                        onDragEnd={() => {
-                          setDragging(null);
-                          setDropTarget(null);
-                        }}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openEdit(event);
-                        }}
-                        aria-label={`${event.title}, ${rangeLabel(event)}, ${categoryLabel(event.category)}`}
-                        title={`${event.title} · ${rangeLabel(event)}${event.note ? ` · ${event.note}` : ""}`}
-                        className="absolute z-10 cursor-grab overflow-hidden rounded-md px-1.5 py-0.5 text-left text-[10px] leading-tight transition-opacity select-none active:cursor-grabbing"
-                        style={{
-                          top: top + 1,
-                          height: Math.max(height - 2, 16),
-                          left: `calc(${(lane / lanes) * 100}% + 2px)`,
-                          width: `calc(${(1 / lanes) * 100}% - 4px)`,
-                          background: `${categoryColor(event.category)}33`,
-                          borderLeft: `2px solid ${categoryColor(event.category)}`,
-                          color: "var(--color-ink)",
-                          opacity: isDragging ? 0.35 : 1,
-                        }}
-                      >
-                        <span className="block truncate font-medium">{event.title}</span>
-                        {height >= 34 ? (
-                          <span className="num block truncate text-ink-3">
-                            {timeLabel(start)}
-                          </span>
-                        ) : null}
-                      </button>
-                    );
-                  })}
+                  >
+                    {Number(d.slice(8))}
+                  </span>
                 </div>
               );
             })}
           </div>
+
+          {/* all-day strip */}
+          <div className="grid border-b border-hairline" style={{ gridTemplateColumns: GRID_COLS }}>
+            <div className="pr-2.5 pt-1.5 text-right text-[10px] text-ink-3">All day</div>
+            {days.map((d) => {
+              const allDay = (byDate.get(d) ?? []).filter((e) => e.startMin === null);
+              return (
+                <div
+                  key={d}
+                  onClick={() => openAdd(d, null)}
+                  title="Add an all-day event"
+                  className="min-h-[32px] cursor-pointer space-y-1 border-l border-hairline p-1 transition-colors hover:bg-white/[0.02]"
+                >
+                  {allDay.map((e) => (
+                    <button
+                      key={e.id}
+                      type="button"
+                      onClick={(ev) => {
+                        ev.stopPropagation();
+                        openEdit(e);
+                      }}
+                      aria-label={`${e.title}, All day, ${categoryLabel(e.category)}`}
+                      title={`${e.title} · All day${e.note ? ` · ${e.note}` : ""}`}
+                      className="block w-full truncate rounded-md px-1.5 py-0.5 text-left text-[11px] leading-tight font-medium transition-[filter] hover:brightness-110"
+                      style={{
+                        background: `${categoryColor(e.category)}24`,
+                        borderLeft: `2px solid ${categoryColor(e.category)}`,
+                        color: "var(--color-ink)",
+                      }}
+                    >
+                      {e.title}
+                    </button>
+                  ))}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* time grid */}
+          <div
+            ref={scrollRef}
+            className="week-scroll overflow-y-auto"
+            style={{ height: "clamp(420px, 58vh, 620px)" }}
+          >
+            <div
+              className="relative grid"
+              style={{
+                gridTemplateColumns: GRID_COLS,
+                height: GRID_H,
+                backgroundImage: [
+                  `repeating-linear-gradient(to bottom, #ffffff12 0px, #ffffff12 1px, transparent 1px, transparent ${HOUR_PX}px)`,
+                  `repeating-linear-gradient(to bottom, #ffffff07 0px, #ffffff07 1px, transparent 1px, transparent ${HOUR_PX / 2}px)`,
+                ].join(", "),
+              }}
+            >
+              <div className="relative" aria-hidden>
+                {Array.from({ length: 24 }, (_, h) => (
+                  <span
+                    key={h}
+                    className="num absolute right-2.5 -translate-y-1/2 text-[10px] text-ink-3"
+                    style={{ top: h * HOUR_PX }}
+                  >
+                    {hourLabel(h)}
+                  </span>
+                ))}
+              </div>
+
+              {days.map((day) => {
+                const placed = layoutDay(byDate.get(day) ?? []);
+                const isToday = day === today;
+                const isDropDay = dropTarget?.day === day;
+                return (
+                  <div
+                    key={day}
+                    className="relative cursor-pointer border-l border-hairline transition-colors hover:bg-white/[0.018]"
+                    style={isToday ? { background: "rgba(255,255,255,0.022)" } : undefined}
+                    onClick={(e) => openAdd(day, minuteFromY(e.clientY, e.currentTarget))}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = "move";
+                      const minute = minuteFromY(e.clientY, e.currentTarget);
+                      if (!dropTarget || dropTarget.day !== day || dropTarget.minute !== minute) {
+                        setDropTarget({ day, minute });
+                      }
+                    }}
+                    onDrop={(e) => onDropDay(day, e)}
+                  >
+                    {isToday ? (
+                      <div
+                        className="pointer-events-none absolute inset-x-0 z-20"
+                        style={{ top: (nowMin / 60) * HOUR_PX }}
+                      >
+                        <div style={{ height: 1.5, background: "var(--color-accent)" }} />
+                        <div
+                          className="absolute -left-[3px] rounded-full"
+                          style={{
+                            top: -2.25,
+                            width: 6,
+                            height: 6,
+                            background: "var(--color-accent)",
+                          }}
+                        />
+                      </div>
+                    ) : null}
+
+                    {isDropDay && dropTarget ? (
+                      <div
+                        className="pointer-events-none absolute inset-0 z-0 bg-white/[0.02]"
+                        aria-hidden
+                      />
+                    ) : null}
+
+                    {isDropDay && dropTarget ? (
+                      <div
+                        className="pointer-events-none absolute inset-x-0 z-30"
+                        style={{ top: (dropTarget.minute / 60) * HOUR_PX }}
+                      >
+                        <div
+                          className="rounded-full"
+                          style={{ height: 2, background: "var(--color-accent)" }}
+                        />
+                        <span
+                          className="num absolute -top-[18px] left-1.5 rounded-md px-1.5 py-0.5 text-[10px] text-ink"
+                          style={{
+                            background: "var(--color-raised)",
+                            border: "1px solid var(--color-hairline-strong)",
+                          }}
+                        >
+                          {timeLabel(dropTarget.minute)}
+                        </span>
+                      </div>
+                    ) : null}
+
+                    {placed.map(({ event, lane, lanes }) => {
+                      const start = event.startMin as number;
+                      const top = (start / 60) * HOUR_PX;
+                      const rawHeight = Math.max(
+                        (Math.max(event.durationMin ?? SNAP_MIN, SNAP_MIN) / 60) * HOUR_PX,
+                        20,
+                      );
+                      /* Two pixels of inset top and bottom so consecutive events
+                         read as separate blocks instead of one tall bar. */
+                      const displayHeight = Math.max(
+                        Math.min(rawHeight, GRID_H - top) - 4,
+                        18,
+                      );
+                      const isDragging = dragging === event.id;
+                      const color = categoryColor(event.category);
+                      /* Short blocks lose their vertical padding so a tiny event's
+                         single line does not get clipped. */
+                      const compact = displayHeight < 24;
+                      return (
+                        <button
+                          key={event.id}
+                          type="button"
+                          draggable
+                          data-no-press
+                          onDragStart={(e) => {
+                            e.stopPropagation();
+                            setDragging(event.id);
+                            e.dataTransfer.setData("text/plain", event.id);
+                            e.dataTransfer.effectAllowed = "move";
+                          }}
+                          onDragEnd={() => {
+                            setDragging(null);
+                            setDropTarget(null);
+                          }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openEdit(event);
+                          }}
+                          aria-label={`${event.title}, ${rangeLabel(event)}, ${categoryLabel(event.category)}`}
+                          title={`${event.title} · ${rangeLabel(event)}${event.note ? ` · ${event.note}` : ""}`}
+                          className={`absolute z-10 cursor-grab overflow-hidden rounded-md text-left transition-[filter,opacity] select-none hover:brightness-110 active:cursor-grabbing ${
+                            compact ? "px-2 py-0" : "px-2 py-1"
+                          }`}
+                          style={{
+                            top: top + 2,
+                            height: displayHeight,
+                            left: `calc(${(lane / lanes) * 100}% + 3px)`,
+                            width: `calc(${(1 / lanes) * 100}% - 6px)`,
+                            background: `${color}24`,
+                            borderLeft: `2.5px solid ${color}`,
+                            color: "var(--color-ink)",
+                            opacity: isDragging ? 0.35 : 1,
+                          }}
+                        >
+                          <span className="block truncate text-[11px] leading-[1.2] font-medium">
+                            {event.title}
+                          </span>
+                          {displayHeight >= 36 ? (
+                            <span className="num mt-0.5 block truncate text-[10px] leading-[1.2] text-ink-2">
+                              {timeLabel(start)}
+                            </span>
+                          ) : null}
+                          {displayHeight >= 72 && event.note ? (
+                            <span className="mt-0.5 block truncate text-[10px] leading-[1.2] text-ink-3">
+                              {event.note}
+                            </span>
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
-        <p className="mt-2 text-[10px] text-ink-3">
-          Click a time or the all-day row to add · drag to move · “Add event” works for any day
+        <p className="mt-3 text-[10px] text-ink-3">
+          Click a time or the all-day row to add · Drag events to move · “Add event” works for any
+          day
         </p>
       </div>
 
