@@ -4,6 +4,7 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import { PageShell } from "@/components/page-shell";
 import { EventsCalendar } from "@/components/tasks/events-calendar";
 import { TaskPanel } from "@/components/tasks/task-panel";
+import { PaymentPanel } from "@/components/tasks/payment-panel";
 import { HabitList } from "@/components/tasks/habit-list";
 import {
   applyRemote,
@@ -23,6 +24,7 @@ export function TasksScreen({
   today,
   initialEvents = null,
   initialTasks = null,
+  initialPayments = null,
   initialHabits = null,
 }: {
   today: string;
@@ -30,6 +32,7 @@ export function TasksScreen({
    *  failed, which is not the same as an empty plan — see the effect below. */
   initialEvents?: unknown[] | null;
   initialTasks?: unknown[] | null;
+  initialPayments?: unknown[] | null;
   initialHabits?: unknown[] | null;
 }) {
   const state = useSyncExternalStore(subscribe, getSnapshot, () => EMPTY_TASKS);
@@ -64,20 +67,25 @@ export function TasksScreen({
   useEffect(() => {
     if (seeded.current) return;
     seeded.current = true;
-    if (!initialEvents || !initialTasks || !initialHabits) return;
+    if (!initialEvents || !initialTasks || !initialPayments || !initialHabits) return;
     /* One merge per store rather than one per list, so a habit grid cannot arrive
        before the habits it belongs to. */
-    applyRemote({ events: initialEvents, tasks: initialTasks, deleted: [] });
+    applyRemote({
+      events: initialEvents,
+      tasks: initialTasks,
+      payments: initialPayments,
+      deleted: [],
+    });
     applyRemoteHabits({ habits: initialHabits, deleted: [] });
-  }, [initialEvents, initialTasks, initialHabits]);
+  }, [initialEvents, initialTasks, initialPayments, initialHabits]);
 
   return (
     <PageShell>
         <header className="py-4">
-          {/* "Plan" rather than "Tasks", because this screen holds three things
-              and the old name only admitted one. The route stays /tasks: it is
-              the data, not the label, and renaming it would orphan the saved
-              store key for no gain. */}
+          {/* "Plan" rather than "Tasks", because this screen holds the calendar,
+              tasks, payments and habits and the old name only admitted one. The
+              route stays /tasks: it is the data, not the label, and renaming it
+              would orphan the saved store key for no gain. */}
           <h1 className="text-sm font-medium">Plan</h1>
         </header>
 
@@ -108,10 +116,12 @@ export function TasksScreen({
               emptyDetail="Give each one a name, a subject and a due date so you can see what is coming."
             />
 
-            {/* One clear for both boxes. clearAll wipes the calendar entries too,
-                which is why it sits outside either panel and says "everything"
-                rather than "all tasks". */}
-            {state.tasks.length ? (
+            <PaymentPanel payments={state.payments} today={today} />
+
+            {/* One clear for all of them. clearAll wipes the calendar entries and
+                payments too, which is why it sits outside any one panel and says
+                "everything" rather than "all tasks". */}
+            {state.tasks.length || state.events.length || state.payments.length ? (
               <button
                 type="button"
                 onClick={clearAll}

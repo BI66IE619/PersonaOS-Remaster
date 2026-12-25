@@ -10,6 +10,7 @@ import {
   upsertCheckins,
   upsertPlanTasks,
   upsertPlanEvents,
+  upsertPlanPayments,
   upsertPlanHabits,
   upsertWeightLog,
   upsertSportSessions,
@@ -22,6 +23,7 @@ import {
   tombstoneCheckins,
   tombstoneTasks,
   tombstoneEvents,
+  tombstonePayments,
   tombstoneHabits,
   tombstoneWeightLog,
   tombstoneSportSessions,
@@ -31,6 +33,7 @@ import {
   getMentorChats,
   getPlanTasks,
   getPlanEvents,
+  getPlanPayments,
   getPlanHabits,
   getPlanHabitDays,
   getDeletedPlanRows,
@@ -136,6 +139,17 @@ const TaskRow = z.union([
     position: z.number().int().min(0).max(10_000),
   }),
 ]);
+/* An accountability payment. `day` is nullable like a task's; the amount is
+   positive cents and direction says which way the money moves. */
+const PaymentRow = z.object({
+  ...Row,
+  name: z.string().min(1).max(120),
+  amountCents: z.number().int().min(1).max(100_000_000_000),
+  direction: z.enum(["in", "out"]).default("out"),
+  day: Day.nullable(),
+  done: z.boolean(),
+  position: z.number().int().min(0).max(10_000),
+});
 /* start_min and duration_min are nullable because an all-day event has no start.
    Bounded at a day in both directions so an out-of-range value is a 400 rather
    than a row that renders off the end of the calendar forever. */
@@ -246,6 +260,7 @@ const Body = z.object({
   checkins: z.array(CheckinRow).max(500).optional(),
   tasks: z.array(TaskRow).max(500).optional(),
   events: z.array(EventRow).max(500).optional(),
+  payments: z.array(PaymentRow).max(2000).optional(),
   habits: z.array(HabitRow).max(200).optional(),
   weight: z.array(WeightRow).max(500).optional(),
   sports: z.array(SportRow).max(500).optional(),
@@ -264,6 +279,7 @@ const Body = z.object({
       checkins: Ids.optional(),
       tasks: Ids.optional(),
       events: Ids.optional(),
+      payments: Ids.optional(),
       /* Habit ids, and a habit's days go with the habit — through the cascade, and
          explicitly in tombstoneHabits, because a tombstone is not a delete. Half a
          habit is not a state the schema can hold. */
@@ -330,6 +346,7 @@ export async function POST(request: Request): Promise<Response> {
     checkins,
     tasks,
     events,
+    payments,
     habits,
     weight,
     sports,
@@ -360,6 +377,7 @@ export async function POST(request: Request): Promise<Response> {
      would drift apart on the first change to either. */
   if (tasks?.length) await upsertPlanTasks(userId, tasks);
   if (events?.length) await upsertPlanEvents(userId, events);
+  if (payments?.length) await upsertPlanPayments(userId, payments);
   if (habits?.length) await upsertPlanHabits(userId, habits);
   if (weight?.length) await upsertWeightLog(userId, weight);
   if (sports?.length) await upsertSportSessions(userId, sports);
@@ -384,6 +402,7 @@ export async function POST(request: Request): Promise<Response> {
   if (deleted?.checkins?.length) await tombstoneCheckins(userId, deleted.checkins);
   if (deleted?.tasks?.length) await tombstoneTasks(userId, deleted.tasks);
   if (deleted?.events?.length) await tombstoneEvents(userId, deleted.events);
+  if (deleted?.payments?.length) await tombstonePayments(userId, deleted.payments);
   if (deleted?.habits?.length) await tombstoneHabits(userId, deleted.habits);
   if (deleted?.weight?.length) await tombstoneWeightLog(userId, deleted.weight);
   if (deleted?.sports?.length) await tombstoneSportSessions(userId, deleted.sports);
@@ -406,6 +425,7 @@ export async function POST(request: Request): Promise<Response> {
       checkins: checkins?.length ?? 0,
       tasks: tasks?.length ?? 0,
       events: events?.length ?? 0,
+      payments: payments?.length ?? 0,
       habits: habits?.length ?? 0,
       weight: weight?.length ?? 0,
       sports: sports?.length ?? 0,
@@ -503,6 +523,7 @@ export async function GET(request: Request): Promise<Response> {
        of what they are looking at. */
     getPlanTasks(userId, since?.toISOString()),
     getPlanEvents(userId, since?.toISOString()),
+    getPlanPayments(userId, since?.toISOString()),
     getPlanHabits(userId, since?.toISOString()),
     /* Habit days are not cursor-filtered. A day row carries the habit's clock, not its
        own, so "changed since" is a question about the parent — and the parent rows are
@@ -557,6 +578,7 @@ export async function GET(request: Request): Promise<Response> {
   chats,
   planTasks,
   planEvents,
+  planPayments,
   planHabits,
   habitDays,
   planDeletes,
@@ -598,6 +620,9 @@ export async function GET(request: Request): Promise<Response> {
       .filter((d) => d.kind === "event")
       .map((d) => `event:${d.clientId}`),
     ...planDeletes
+      .filter((d) => d.kind === "payment")
+      .map((d) => `payment:${d.clientId}`),
+    ...planDeletes
       .filter((d) => d.kind === "habit")
       .map((d) => `habit:${d.clientId}`),
   ];
@@ -630,6 +655,7 @@ export async function GET(request: Request): Promise<Response> {
   ...chats,
   ...planTasks,
   ...planEvents,
+  ...planPayments,
   ...planHabits,
 ]
     .flat()
@@ -650,6 +676,7 @@ export async function GET(request: Request): Promise<Response> {
   chats,
   planTasks,
   planEvents,
+  planPayments,
   planHabits,
 ].map((r) => r.length);
 
@@ -727,6 +754,16 @@ export async function GET(request: Request): Promise<Response> {
       note: t.note,
       category: t.category,
       updatedAt: t.updatedAt,
+    })),
+    payments: live(planPayments).map((p) => ({
+      clientId: p.clientId,
+      name: p.name,
+      amountCents: p.amountCents,
+      direction: p.direction as "in" | "out",
+      day: p.day,
+      done: p.done,
+      position: p.position,
+      updatedAt: p.updatedAt,
     })),
     habits: habitsOut,
     weight: live(weight),

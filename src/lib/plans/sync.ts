@@ -3,6 +3,7 @@ import {
   applyRemote as applyTaskRemote,
   currentTasksState,
   eventPayload,
+  paymentPayload,
   taskPayload,
 } from "@/lib/tasks";
 import {
@@ -64,10 +65,12 @@ async function syncNow(): Promise<void> {
        this client, so it was replaced rather than reused, while the push's task rows
        are the same rows the old shape held and nothing reads them. */
     tasks: tasks.tasks.map((t, i) => taskPayload(t, i)),
+    payments: tasks.payments.map((p, i) => paymentPayload(p, i)),
     habits: habits.habits.map((h, i) => habitPayload(h, i)),
     deleted: {
       events: tasks.pendingDeletes.events,
       tasks: tasks.pendingDeletes.tasks,
+      payments: tasks.pendingDeletes.payments,
       habits: habits.pendingDeletes,
     },
   };
@@ -94,10 +97,15 @@ async function syncNow(): Promise<void> {
   }
 
   if (ok) {
-    if (tasks.pendingDeletes.events.length || tasks.pendingDeletes.tasks.length) {
+    if (
+      tasks.pendingDeletes.events.length ||
+      tasks.pendingDeletes.tasks.length ||
+      tasks.pendingDeletes.payments.length
+    ) {
       acknowledgeTaskDeletes({
         events: tasks.pendingDeletes.events,
         tasks: tasks.pendingDeletes.tasks,
+        payments: tasks.pendingDeletes.payments,
       });
     }
     if (habits.pendingDeletes.length) acknowledgeHabitDeletes(habits.pendingDeletes);
@@ -113,16 +121,23 @@ async function syncNow(): Promise<void> {
     const body = (await res.json()) as {
       events?: unknown[];
       planTasks?: unknown[];
+      payments?: unknown[];
       habits?: unknown[];
       deleted?: string[];
       cursor?: string;
       hasMore?: boolean;
     };
 
-    if (Array.isArray(body.events) || Array.isArray(body.planTasks) || Array.isArray(body.deleted)) {
+    if (
+      Array.isArray(body.events) ||
+      Array.isArray(body.planTasks) ||
+      Array.isArray(body.payments) ||
+      Array.isArray(body.deleted)
+    ) {
       applyTaskRemote({
         events: body.events ?? [],
         tasks: body.planTasks ?? [],
+        payments: body.payments ?? [],
         deleted: body.deleted ?? [],
       });
     }

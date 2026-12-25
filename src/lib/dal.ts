@@ -1174,6 +1174,22 @@ export async function getPlanTasks(userId: string, since?: string) {
         .orderBy(schema.tasks.day, schema.tasks.position, schema.tasks.clientId);
 }
 
+export async function getPlanPayments(userId: string, since?: string) {
+  const live = isNull(schema.payments.deletedAt);
+  const from = planCursor(since);
+  return from
+    ? db
+        .select()
+        .from(schema.payments)
+        .where(and(eq(schema.payments.userId, userId), live, gt(schema.payments.updatedAt, from)))
+        .orderBy(schema.payments.day, schema.payments.position, schema.payments.clientId)
+    : db
+        .select()
+        .from(schema.payments)
+        .where(and(eq(schema.payments.userId, userId), live))
+        .orderBy(schema.payments.day, schema.payments.position, schema.payments.clientId);
+}
+
 export async function getPlanHabits(userId: string, since?: string) {
   const live = isNull(schema.habits.deletedAt);
   const from = planCursor(since);
@@ -1231,6 +1247,16 @@ export async function getDeletedPlanRows(userId: string, limit: number) {
       .from(schema.events)
       .where(and(eq(schema.events.userId, userId), isNotNull(schema.events.deletedAt)))
       .orderBy(desc(schema.events.updatedAt))
+      .limit(limit),
+    db
+      .select({
+        kind: sql`'payment'`.as("kind"),
+        clientId: schema.payments.clientId,
+        updatedAt: schema.payments.updatedAt,
+      })
+      .from(schema.payments)
+      .where(and(eq(schema.payments.userId, userId), isNotNull(schema.payments.deletedAt)))
+      .orderBy(desc(schema.payments.updatedAt))
       .limit(limit),
     db
       .select({
@@ -1385,6 +1411,48 @@ export async function upsertPlanTasks(userId: string, pushed: PushedPlanTask[]) 
     });
 }
 
+type PushedPayment = {
+  clientId: string;
+  name: string;
+  amountCents: number;
+  direction: string;
+  day: unknown;
+  done: boolean;
+  position: number;
+  updatedAt: string | number | Date;
+};
+
+export async function upsertPlanPayments(userId: string, pushed: PushedPayment[]) {
+  if (pushed.length === 0) return;
+  const rows = pushed.map((r) => ({
+    clientId: r.clientId,
+    name: r.name,
+    amountCents: r.amountCents,
+    direction: r.direction,
+    day: r.day === null ? null : asDay(r.day, r.clientId),
+    done: r.done,
+    position: r.position,
+    updatedAt: asDate(r.updatedAt),
+  }));
+  await db
+    .insert(schema.payments)
+    .values(rows.map((r) => ({ ...r, userId })))
+    .onConflictDoUpdate({
+      target: [schema.payments.userId, schema.payments.clientId],
+      set: {
+        name: sql`excluded.name`,
+        amountCents: sql`excluded.amount_cents`,
+        direction: sql`excluded.direction`,
+        day: sql`excluded.day`,
+        done: sql`excluded.done`,
+        position: sql`excluded.position`,
+        updatedAt: sql`excluded.updated_at`,
+        deletedAt: null,
+      },
+      where: sql`excluded.updated_at > payments.updated_at`,
+    });
+}
+
 type PushedHabit = {
   clientId: string;
   name: string;
@@ -1504,6 +1572,20 @@ export async function tombstoneEvents(userId: string, clientIds: string[]) {
         eq(schema.events.userId, userId),
         inArray(schema.events.clientId, clientIds),
         isNull(schema.events.deletedAt),
+      ),
+    );
+}
+
+export async function tombstonePayments(userId: string, clientIds: string[]) {
+  if (clientIds.length === 0) return;
+  await db
+    .update(schema.payments)
+    .set({ deletedAt: new Date(), updatedAt: new Date() })
+    .where(
+      and(
+        eq(schema.payments.userId, userId),
+        inArray(schema.payments.clientId, clientIds),
+        isNull(schema.payments.deletedAt),
       ),
     );
 }

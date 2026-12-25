@@ -256,6 +256,35 @@ export const tasks = pgTable(
 );
 
 /**
+ * Accountability payments: money coming in and money going out, with a due date.
+ * Separate from tasks because the amount and direction are the point, not a
+ * checkbox with a title.
+ */
+export const payments = pgTable(
+  "payments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    /** Positive amount in cents. */
+    amountCents: integer("amount_cents").notNull(),
+    /** "in" = receiving, "out" = making. */
+    direction: text("direction").notNull().default("out"),
+    /** Due date, or null when there is no date attached. */
+    day: date("day"),
+    done: boolean("done").notNull().default(false),
+    position: integer("position").notNull().default(0),
+    ...synced,
+  },
+  (t) => [
+    uniqueIndex("payments_user_client_idx").on(t.userId, t.clientId),
+    index("payments_user_day_idx").on(t.userId, t.day),
+  ],
+);
+
+/**
  * Calendar entries, distinct from tasks because they recur and carry a start
  * time, so "did I do the thing" and "when was it" are not the same question.
  *

@@ -37,9 +37,25 @@ export type Task = {
   updatedAt: string;
 };
 
+/** A payment in the Accountability section: money coming to you or money you owe. */
+export type Payment = {
+  id: string;
+  name: string;
+  /** Positive amount in cents. Direction carries whether it is in or out. */
+  amountCents: number;
+  /** "in" = money you are receiving; "out" = money you are paying. */
+  direction: "in" | "out";
+  /** Due date key, or null when there is no date attached. */
+  due: string | null;
+  /** Settled / paid off. Finished rows collapse under the open ones. */
+  done: boolean;
+  updatedAt: string;
+};
+
 export type TasksState = {
   events: CalEvent[];
   tasks: Task[];
+  payments: Payment[];
   /** First-run sample content, so the calendar is legible before you add
       anything. Cleared once you add or remove anything real. */
   seeded: boolean;
@@ -57,13 +73,14 @@ export type TasksState = {
    * showing a thing this one has deleted. Held as bare ids, so the server is not
    * sent the contents of something the user asked to be gone.
    */
-  pendingDeletes: { events: string[]; tasks: string[] };
+  pendingDeletes: { events: string[]; tasks: string[]; payments: string[] };
 };
 
 export const EMPTY_TASKS: TasksState = {
   events: [],
   tasks: [],
+  payments: [],
   seeded: false,
   owner: null,
-  pendingDeletes: { events: [], tasks: [] },
+  pendingDeletes: { events: [], tasks: [], payments: [] },
 };

@@ -1,11 +1,14 @@
 import { createStore } from "@/lib/create-store";
 import { normalizeCategory, normalizeTaskCategory, type TaskCategory } from "@/lib/categories";
-import { EMPTY_TASKS, type CalEvent, type Task, type TasksState } from "@/lib/types-tasks";
+import { EMPTY_TASKS, type CalEvent, type Payment, type Task, type TasksState } from "@/lib/types-tasks";
 
 const KEY = "personaos:tasks";
 
 const isStr = (v: unknown): v is string => typeof v === "string";
 const isBool = (v: unknown): v is boolean => typeof v === "boolean";
+const isCents = (v: unknown): v is number =>
+  typeof v === "number" && Number.isFinite(v) && v > 0;
+const isDirection = (v: unknown): v is "in" | "out" => v === "in" || v === "out";
 const isMin = (v: unknown): v is number | null =>
   v === null || (typeof v === "number" && Number.isInteger(v) && v >= 0 && v < 24 * 60);
 const isDay = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
@@ -103,13 +106,33 @@ export function revive(raw: unknown): TasksState {
   /* The tombstone lists. Filtered rather than trusted for the same reason as the
      mentor's: a hand-edited record must not put a non-string into a set that gets
      sent back to the server. The old shape had no deletes to owe. */
+  const payments: Payment[] = Array.isArray(o.payments)
+    ? o.payments.flatMap((p): Payment[] => {
+        if (!p || typeof p !== "object") return [];
+        const c = p as Record<string, unknown>;
+        if (!isStr(c.id) || !isStr(c.name) || !c.name.trim() || !isCents(c.amountCents)) return [];
+        return [
+          {
+            id: c.id,
+            name: c.name.slice(0, 120),
+            amountCents: Math.round(c.amountCents),
+            direction: isDirection(c.direction) ? c.direction : "out",
+            due: isDay(c.due) ? c.due : null,
+            done: isBool(c.done) ? c.done : false,
+            updatedAt: isStr(c.updatedAt) ? c.updatedAt : new Date(0).toISOString(),
+          },
+        ];
+      })
+    : [];
+
   const pd = (o.pendingDeletes ?? {}) as Record<string, unknown>;
   const pendingDeletes = {
     events: Array.isArray(pd.events) ? [...new Set(pd.events.filter(isStr))].slice(-MAX_PENDING_DELETES) : [],
     tasks: Array.isArray(pd.tasks) ? [...new Set(pd.tasks.filter(isStr))].slice(-MAX_PENDING_DELETES) : [],
+    payments: Array.isArray(pd.payments) ? [...new Set(pd.payments.filter(isStr))].slice(-MAX_PENDING_DELETES) : [],
   };
 
-  return { events, tasks, seeded: isBool(o.seeded) ? o.seeded : false, owner, pendingDeletes };
+  return { events, tasks, payments, seeded: isBool(o.seeded) ? o.seeded : false, owner, pendingDeletes };
 }
 
 const store = createStore<TasksState>(KEY, EMPTY_TASKS, revive);
@@ -258,21 +281,104 @@ export function removeTaskPure(state: TasksState, id: string): TasksState {
   };
 }
 
+/** A new accountability payment. */
+export function addPaymentPure(
+  state: TasksState,
+  input: { name: string; amountCents: number; direction: "in" | "out"; due: string | null },
+): TasksState {
+  const stamp = new Date().toISOString();
+  return {
+    ...state,
+    seeded: true,
+    payments: [
+      ...(state.payments ?? []),
+      {
+        id: uid(),
+        name: input.name.slice(0, 120),
+        amountCents: Math.max(1, Math.round(input.amountCents)),
+        direction: input.direction,
+        due: input.due,
+        done: false,
+        updatedAt: stamp,
+      },
+    ],
+  };
+}
+
+/** An edit to an existing payment. Only the fields in `patch` move. */
+export function updatePaymentPure(
+  state: TasksState,
+  id: string,
+  patch: { name?: string; amountCents?: number; direction?: "in" | "out"; due?: string | null },
+): TasksState {
+  if (!(state.payments ?? []).some((p) => p.id === id)) return state;
+  return {
+    ...state,
+    seeded: true,
+    payments: state.payments.map((p) => {
+      if (p.id !== id) return p;
+      return {
+        ...p,
+        name: patch.name !== undefined ? patch.name.slice(0, 120) : p.name,
+        amountCents:
+          patch.amountCents !== undefined
+            ? Math.max(1, Math.round(patch.amountCents))
+            : p.amountCents,
+        direction: patch.direction !== undefined ? patch.direction : p.direction,
+        due: patch.due !== undefined ? patch.due : p.due,
+        updatedAt: stampAfter(p.updatedAt),
+      };
+    }),
+  };
+}
+
+/** Toggle settled, moving the clock so the change can travel. */
+export function togglePaymentPure(state: TasksState, id: string): TasksState {
+  if (!(state.payments ?? []).some((p) => p.id === id)) return state;
+  return {
+    ...state,
+    seeded: true,
+    payments: state.payments.map((p) =>
+      p.id === id ? { ...p, done: !p.done, updatedAt: stampAfter(p.updatedAt) } : p,
+    ),
+  };
+}
+
+/** Delete a payment, and owe the server a tombstone for it. */
+export function removePaymentPure(state: TasksState, id: string): TasksState {
+  if (!(state.payments ?? []).some((p) => p.id === id)) return state;
+  return {
+    ...state,
+    seeded: true,
+    payments: state.payments.filter((p) => p.id !== id),
+    pendingDeletes: {
+      ...state.pendingDeletes,
+      payments: [...new Set([...(state.pendingDeletes.payments ?? []), id])].slice(
+        -MAX_PENDING_DELETES,
+      ),
+    },
+  };
+}
+
 /** Forget tombstones the server has confirmed. */
 export function clearPendingDeletes(
   state: TasksState,
-  ids: { events: string[]; tasks: string[] },
+  ids: { events: string[]; tasks: string[]; payments?: string[] },
 ): TasksState {
-  if (ids.events.length === 0 && ids.tasks.length === 0) return state;
+  const idPayments = ids.payments ?? [];
+  if (ids.events.length === 0 && ids.tasks.length === 0 && idPayments.length === 0) return state;
   const goneE = new Set(ids.events);
   const goneT = new Set(ids.tasks);
+  const goneP = new Set(idPayments);
   const pendingDeletes = {
     events: state.pendingDeletes.events.filter((id) => !goneE.has(id)),
     tasks: state.pendingDeletes.tasks.filter((id) => !goneT.has(id)),
+    payments: (state.pendingDeletes.payments ?? []).filter((id) => !goneP.has(id)),
   };
   if (
     pendingDeletes.events.length === state.pendingDeletes.events.length &&
-    pendingDeletes.tasks.length === state.pendingDeletes.tasks.length
+    pendingDeletes.tasks.length === state.pendingDeletes.tasks.length &&
+    pendingDeletes.payments.length === (state.pendingDeletes.payments ?? []).length
   ) {
     return state;
   }
@@ -322,6 +428,24 @@ function reviveTask(raw: unknown): Task | null {
   };
 }
 
+/** A payment as it arrives from the server. Same rule as the events. */
+function reviveRemotePayment(raw: unknown): Payment | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  if (!isStr(o.clientId) || !isStr(o.name) || !o.name.trim() || !isCents(o.amountCents)) {
+    return null;
+  }
+  return {
+    id: o.clientId,
+    name: o.name.slice(0, 120),
+    amountCents: Math.round(o.amountCents),
+    direction: isDirection(o.direction) ? o.direction : "out",
+    due: isDay(o.day) ? o.day : null,
+    done: o.done === true,
+    updatedAt: isStr(o.updatedAt) ? o.updatedAt : new Date(0).toISOString(),
+  };
+}
+
 /**
  * Fold a server pull into the local state.
  *
@@ -335,10 +459,11 @@ function reviveTask(raw: unknown): Task | null {
  */
 export function mergeRemote(
   state: TasksState,
-  remote: { events: unknown[]; tasks: unknown[]; deleted: string[] },
+  remote: { events: unknown[]; tasks: unknown[]; payments?: unknown[]; deleted: string[] },
 ): TasksState {
   let events = state.events;
   let tasks = state.tasks;
+  let payments = state.payments ?? [];
 
   for (const raw of remote.events) {
     const incoming = reviveEvent(raw);
@@ -365,6 +490,17 @@ export function mergeRemote(
     }
   }
 
+  for (const raw of remote.payments ?? []) {
+    const incoming = reviveRemotePayment(raw);
+    if (!incoming) continue;
+    const existing = payments.find((p) => p.id === incoming.id);
+    if (!existing) {
+      payments = [...payments, incoming];
+    } else if (incoming.updatedAt > existing.updatedAt) {
+      payments = payments.map((p) => (p.id === incoming.id ? incoming : p));
+    }
+  }
+
 /* The tombstones come prefixed from the route, because an event id and a task id
      are both bare strings the device minted and the two stores can hold the same one.
      Ids without a prefix are ignored rather than acted on: a bare id in this list is
@@ -376,6 +512,9 @@ export function mergeRemote(
   const goneTasks = remote.deleted
     .filter((d): d is string => typeof d === "string" && d.startsWith("task:"))
     .map((d) => d.slice(5));
+  const gonePayments = remote.deleted
+    .filter((d): d is string => typeof d === "string" && d.startsWith("payment:"))
+    .map((d) => d.slice(8));
   if (goneEvents.length) {
     const gone = new Set(goneEvents);
     events = events.filter((e) => !gone.has(e.id));
@@ -384,9 +523,15 @@ export function mergeRemote(
     const gone = new Set(goneTasks);
     tasks = tasks.filter((t) => !gone.has(t.id));
   }
+  if (gonePayments.length) {
+    const gone = new Set(gonePayments);
+    payments = payments.filter((p) => !gone.has(p.id));
+  }
 
-  if (events === state.events && tasks === state.tasks) return state;
-  return { ...state, events, tasks };
+  if (events === state.events && tasks === state.tasks && payments === state.payments) {
+    return state;
+  }
+  return { ...state, events, tasks, payments };
 }
 
 /* --------------------------------------------------------------------------
@@ -418,6 +563,20 @@ export function taskPayload(t: Task, position: number) {
     note: t.note,
     category: t.category,
     updatedAt: t.updatedAt,
+    position,
+  };
+}
+
+/** A payment as pushed. `due` rides in the plan `day` column, like a task's due. */
+export function paymentPayload(p: Payment, position: number) {
+  return {
+    clientId: p.id,
+    name: p.name,
+    amountCents: p.amountCents,
+    direction: p.direction,
+    day: p.due,
+    done: p.done,
+    updatedAt: p.updatedAt,
     position,
   };
 }
@@ -470,6 +629,30 @@ export function removeTask(id: string) {
   store.update((s) => removeTaskPure(s, id));
 }
 
+export function addPayment(input: {
+  name: string;
+  amountCents: number;
+  direction: "in" | "out";
+  due: string | null;
+}) {
+  store.update((s) => addPaymentPure(s, input));
+}
+
+export function updatePayment(
+  id: string,
+  patch: { name?: string; amountCents?: number; direction?: "in" | "out"; due?: string | null },
+) {
+  store.update((s) => updatePaymentPure(s, id, patch));
+}
+
+export function togglePayment(id: string) {
+  store.update((s) => togglePaymentPure(s, id));
+}
+
+export function removePayment(id: string) {
+  store.update((s) => removePaymentPure(s, id));
+}
+
 export function clearAll() {
   /* Wiping the plan is a delete of everything in it, and the tombstones are what
      carry that to the server. Dropping them here would mean the other device keeps
@@ -481,17 +664,27 @@ export function clearAll() {
     pendingDeletes: {
       events: [...new Set([...s.pendingDeletes.events, ...s.events.map((e) => e.id)])].slice(-MAX_PENDING_DELETES),
       tasks: [...new Set([...s.pendingDeletes.tasks, ...s.tasks.map((t) => t.id)])].slice(-MAX_PENDING_DELETES),
+      payments: [...new Set([...s.pendingDeletes.payments, ...s.payments.map((p) => p.id)])].slice(-MAX_PENDING_DELETES),
     },
   }));
 }
 
 /** Fold in a server pull. */
-export function applyRemote(remote: { events: unknown[]; tasks: unknown[]; deleted: string[] }) {
+export function applyRemote(remote: {
+  events: unknown[];
+  tasks: unknown[];
+  payments?: unknown[];
+  deleted: string[];
+}) {
   store.update((s) => mergeRemote(s, remote));
 }
 
 /** Drop tombstones a push has confirmed. */
-export function acknowledgeDeletes(ids: { events: string[]; tasks: string[] }) {
+export function acknowledgeDeletes(ids: {
+  events: string[];
+  tasks: string[];
+  payments?: string[];
+}) {
   store.update((s) => clearPendingDeletes(s, ids));
 }
 

@@ -1,6 +1,13 @@
 import { TasksScreen } from "@/components/tasks/tasks-screen";
 import { getTodayDate } from "@/lib/providers";
-import { requireUserId, getPlanEvents, getPlanTasks, getPlanHabits, getPlanHabitDays } from "@/lib/dal";
+import {
+  requireUserId,
+  getPlanEvents,
+  getPlanTasks,
+  getPlanPayments,
+  getPlanHabits,
+  getPlanHabitDays,
+} from "@/lib/dal";
 
 // Reads "now", so it must never be prerendered into a frozen day at build time.
 export const dynamic = "force-dynamic";
@@ -20,12 +27,14 @@ export const dynamic = "force-dynamic";
 async function loadPlan(userId: string): Promise<{
   events: unknown[];
   tasks: unknown[];
+  payments: unknown[];
   habits: unknown[];
 } | null> {
   try {
-    const [events, tasks, habits, days] = await Promise.all([
+    const [events, tasks, payments, habits, days] = await Promise.all([
       getPlanEvents(userId),
       getPlanTasks(userId),
+      getPlanPayments(userId),
       getPlanHabits(userId),
       getPlanHabitDays(userId),
     ]);
@@ -63,6 +72,16 @@ async function loadPlan(userId: string): Promise<{
         category: t.category,
         updatedAt: t.updatedAt,
       })),
+      payments: payments.map((p) => ({
+        clientId: p.clientId,
+        name: p.name,
+        amountCents: p.amountCents,
+        direction: p.direction,
+        day: p.day,
+        done: p.done,
+        position: p.position,
+        updatedAt: p.updatedAt,
+      })),
       habits: habits.map((h) => ({
         clientId: h.clientId,
         name: h.name,
@@ -90,6 +109,7 @@ export default async function TasksPage() {
       today={today}
       initialEvents={plan?.events ?? null}
       initialTasks={plan?.tasks ?? null}
+      initialPayments={plan?.payments ?? null}
       initialHabits={plan?.habits ?? null}
     />
   );
